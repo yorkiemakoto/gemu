@@ -3,3 +3,5 @@ examples/v3d/*.bin binary
 examples/v3d/*.v3d binary
 
 *.gemutrace binary
+
+examples/p23/*.g2d binary

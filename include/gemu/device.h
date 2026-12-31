@@ -25,14 +25,15 @@ typedef struct gemu_fence_info {
 } gemu_fence_info;
 
 typedef enum gemu_event_kind {
-    GEMU_INSTRUCTION, GEMU_LOAD, GEMU_STORE
+    GEMU_INSTRUCTION, GEMU_LOAD, GEMU_STORE,
+    GEMU_ATOMIC_OLD, GEMU_BARRIER_WAIT, GEMU_BARRIER_RELEASE, GEMU_TMU_WAIT
 } gemu_event_kind;
 
 typedef struct gemu_event {
     gemu_event_kind kind;
     uint32_t pc, group, wave, lane; /* lane = UINT32_MAX for wave events */
     uint64_t instruction;
-    uint32_t address, value;       /* byte VA and word for memory events */
+    uint32_t address, value;       /* VA and word for memory, value = round for barriers */
 } gemu_event;
 
 /* Called synchronously during wait. Do not reenter the context. */
@@ -62,6 +63,14 @@ gemu_status gemu_bo_free(gemu_v3d_context *ctx, gemu_bo bo);
 /* Submission pins the current mappings. Query never executes work.
    Wait drains FIFO through the specified fence and returns its own status. */
 gemu_status gemu_submit_csd(gemu_v3d_context *ctx, const gemu_csd *job, gemu_fence *out);
+/* Optional host execution settings, copied at submission. Zero selects the
+   default schedule with no group-private mapping. Not hardware CSD fields. */
+typedef struct gemu_csd_options {
+    uint32_t shared_base, shared_bytes;
+    uint32_t reverse; /* 1 = alternate group/wave order and issue quantum */
+} gemu_csd_options;
+gemu_status gemu_submit_csd_ex(gemu_v3d_context *ctx, const gemu_csd *job,
+                               const gemu_csd_options *options, gemu_fence *out);
 gemu_status gemu_fence_query(gemu_v3d_context *ctx, gemu_fence fence, gemu_fence_info *out);
 gemu_status gemu_fence_wait(gemu_v3d_context *ctx, gemu_fence fence);
 gemu_status gemu_fence_free(gemu_v3d_context *ctx, gemu_fence fence);

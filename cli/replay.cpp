@@ -13,9 +13,16 @@ void print_event(void *, const gemu_event *e) {
     if (e->lane != UINT32_MAX) std::cerr << " lane=" << e->lane;
     if (e->kind == GEMU_INSTRUCTION)
         std::cerr << ' ' << qpu::disassemble(e->instruction, e->pc);
+    else if (e->kind == GEMU_BARRIER_WAIT || e->kind == GEMU_BARRIER_RELEASE)
+        std::cerr << " pc=" << e->pc
+                  << (e->kind == GEMU_BARRIER_WAIT ? " barrier-wait" : " barrier-release")
+                  << " round=" << e->value;
+    else if (e->kind == GEMU_TMU_WAIT)
+        std::cerr << " pc=" << e->pc << " tmuwt";
     else
         std::cerr << " pc=" << e->pc << " word=0x" << std::hex << e->instruction << std::dec
-                  << (e->kind == GEMU_STORE ? " store" : " load") << " address=0x"
+                  << (e->kind == GEMU_STORE ? " store" : e->kind == GEMU_LOAD ? " load" : " atomic-old")
+                  << " address=0x"
                   << std::hex << e->address << " value=0x" << e->value << std::dec;
     std::cerr << '\n';
 }
@@ -41,7 +48,7 @@ void last_writer(qpu::Dispatch &dispatch, uint32_t address) {
     qpu::replay(dispatch);
     if (hit.kind == GEMU_STORE) {
         const auto size = dispatch.csd.cfg[3] & 255;
-        auto thread = hit.group * (size ? size : 256) + hit.wave * 16 + hit.lane;
+        auto thread = uint64_t(hit.group) * (size ? size : 256) + hit.wave * 16 + hit.lane;
         std::cerr << "last GEMU writer thread=" << thread << ' ';
         print_event(nullptr, &hit);
     } else {
@@ -53,13 +60,14 @@ void last_writer(qpu::Dispatch &dispatch, uint32_t address) {
 
 int replay_main(int argc, char **argv, bool diff) {
     if (!argc) throw std::runtime_error("expected a .gemutrace path");
-    bool trace = false;
+    bool trace = false, reverse = false;
     const char *output = nullptr;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg = argv[i];
         if (arg == "--trace") trace = true;
+        else if (arg == "--reverse") reverse = true;
         else if (arg == "--dump" && !output && i + 1 < argc) output = argv[++i];
-        else throw std::runtime_error("expected --trace or --dump NEW_FILE");
+        else throw std::runtime_error("expected --reverse, --trace or --dump NEW_FILE");
     }
     std::ifstream file(argv[0], std::ios::binary | std::ios::ate);
     if (!file) throw std::runtime_error("cannot open gemutrace");
@@ -70,6 +78,7 @@ int replay_main(int argc, char **argv, bool diff) {
         throw std::runtime_error("cannot read gemutrace");
     auto capture = qpu::parse_trace(bytes);
     auto &d = capture.dispatch;
+    d.options.reverse = reverse;
     if (trace) {
         d.csd.observe = print_event;
         for (const auto &bo : d.buffers)
@@ -103,7 +112,7 @@ int replay_main(int argc, char **argv, bool diff) {
     }
     std::cout << (diff ? "PASS diff" : "OK replay") << " arch=71 entry=" << d.entry
               << " source=" << (capture.hardware ? "ewokos-g2d" : "host-fixture")
-              << " relocated=" << d.buffers.size() << " groups=" << (d.csd.cfg[0] >> 16)
+              << " relocated=" << d.buffers.size() << " groups=" << (d.csd.cfg[0] >> 16) * (d.csd.cfg[1] >> 16) * (d.csd.cfg[2] >> 16)
               << " waves=" << result.fence.waves << " steps=" << result.fence.steps
               << " output_words=" << count << (diff ? " bitwise=yes" : "") << '\n';
     return 0;

@@ -8,9 +8,9 @@ Both backends execute on the CPU, one workgroup at a time. A **wave** is one vec
 V1 text ------> load -> gemu_dispatch -> v1::decode -> execute
 
 KFAT / KVD7 --> bind --+
-Raw QPU words ---------+-> Program -> run -> decode -> run_wave
+Raw QPU words ---------+-> Program -> run -> decode -> run_group
 
-.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> run_wave
+.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> run_group
 ```
 
 The two ISAs use 64-bit words and different encodings. They share checked memory and C error handling. The CLI chooses the backend explicitly and owns input generation, repeated dispatch and reference checks.
@@ -27,7 +27,7 @@ For [reduce_sum](../examples/reduce_sum) with 17 threads, the first two groups w
 ## V3D 7.1
 
 1. [The CLI](../cli/v3d.cpp) reads raw QPU words or selects an exact image entry. [The binder](../src/v3d/image.cpp) validates the container, expands uniforms and sets the group count and local size. Disassembly uses `extract` and decodes words individually without running them.
-2. [Run](../src/v3d/execute.cpp) maps borrowed buffers, checks the dispatch shape and [decodes](../src/v3d/decode.cpp) all selected words. Each group executes `local_size / 16` waves in order. Each wave resets registers, predicates, the uniform cursor and TMU queues. The program must guard threads beyond the logical input size.
+2. [Run](../src/v3d/execute.cpp) maps borrowed buffers, checks the dispatch shape and [decodes](../src/v3d/decode.cpp) all selected words. The [P2.3 scheduler](v3d-p23.md) interleaves `ceil(local_size / 16)` waves per group. Each wave resets registers, predicates, the uniform cursor and TMU queues. The program must guard threads beyond the logical input size.
 3. Both ALU slots read the old state. Signal inputs are fetched before the ADD and MUL slots commit, followed by signal writeback. Relative branches have three delay slots. Thread termination has two. See the [support matrix](v3d-p1.md) for restrictions.
 4. A raw or manually bound run prints mapped words and `OK`. With `--check` the CLI supplies a known argument layout, executes the kernel and compares all outputs. `chunk_sum` assigns up to 16 inputs to **one invocation**. With local size 128, all three default passes fit in one group each, giving 24 waves in total.
 

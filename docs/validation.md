@@ -8,10 +8,10 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | Build | Included inputs | With both EwokOS images |
 | --- | ---: | ---: |
-| Release | 102/102 | 138/138 |
-| Debug + ASan/UBSan | 102/102 | 138/138 |
+| Release | 112/112 | 151/151 |
+| Debug + ASan/UBSan | 112/112 | 151/151 |
 
-[CTest](../tests/CMakeLists.txt) adds six checks to the 96-test baseline. One (`cli.pi_reference`) requires Python 3.8+. The optional images add 23 and 13 tests respectively. The table counts host tests. The separate [Pi 5 record](v3d-p2.md) covers one native `pair_add` binary. Linux remains unverified. Test and step counts do not predict GPU performance.
+[CTest](../tests/CMakeLists.txt) adds 10 checks to the P2.2 baseline of 102. The optional images add 26 and 13 tests respectively. Python 3.8+ enables two default reference tests and two external capture tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
 
 ## Reproduce
 
@@ -51,9 +51,10 @@ ctest --test-dir build-extra-san --output-on-failure
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C linkage, borrowed memory, region bounds, overflow, masks, control flow, partial progress and repeatability |
 | [`cli.*`](../tests/CMakeLists.txt) | V1 sizes around 16 and 256, default checksums, renamed code, changed opcode, malformed inputs, budgets and both help screens |
 | [`v3d.*`](../tests/v3d.cpp) | Raw and image execution, dual issue, predicates, delay slots, TMU, corrupt images, offset guards and a changed FADD at PC 23 |
+| `v3d.barriers` · `v3d.atomics` · `v3d.workgroups` · [`cli.waves_reference`](../examples/p23/verify.py) | Barrier rounds, missing rendezvous, group isolation, atomic permissions and old values, grid boundaries, alternate scheduling and guards |
 | `ewokos.*` · `legacy.*` | Both images run `vec_add` and `vec_mul` at 1, 4, 17, 128, 4,097 and 16,384 elements. Offset tests use 1,027 values and 0/4-byte offsets. |
 
-[The CLI checks](../cli/v3d.cpp) compare all output words bit for bit except for the five activation modes below. The 55-entry image covers 11 entries in total. The 39-entry image covers two. Parsing an image does not establish correctness for its remaining kernels.
+[The CLI checks](../cli/v3d.cpp) compare all output words bit for bit except for the five activation modes below. The 55-entry image covers 13 entries including `fence_probe` and `atomic_hist`. The 39-entry image covers two. Parsing an image does not establish correctness for its remaining kernels.
 
 - `scale_f32`, `gemv`, `gemm` and `argmax_f32_parts` use checks `scale`, `gemv`, `gemm` and `argmax`. Argmax verifies 1,024 partial value/index pairs. GEMV and GEMM use depth 7 and bias.
 - `silu`, `silu_mul`, `sigmoid_mul`, `gelu` and `gelu_mul` use double precision for the reference, convert it to FP32 and apply an absolute tolerance of `1e-5`. Across the 4,097-element runs the largest observed absolute error was `1.90735e-6`.

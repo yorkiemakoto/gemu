@@ -8,10 +8,10 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | 构建 | 仓库样本 | 含两版镜像 |
 | --- | ---: | ---: |
-| Release | 102/102 | 138/138 |
-| Debug + ASan/UBSan | 102/102 | 138/138 |
+| Release | 112/112 | 151/151 |
+| Debug + ASan/UBSan | 112/112 | 151/151 |
 
-[CTest](../tests/CMakeLists.txt) 在原有 96 项上增加 6 项，其中 `cli.pi_reference` 需要 Python 3.8+，两版可选镜像分别增加 23 和 13 项。表中均为主机测试。单独的 [Pi 5 实测](v3d-p2.zh-CN.md)记录了一份原生 `pair_add` 机器码的逐位对拍。尚未复验 Linux，测试数量和步数不能用于推断 GPU 性能。
+[CTest](../tests/CMakeLists.txt) 在 P2.2 的 102 项上新增 10 项。两版可选镜像分别增加 26 和 13 项。两个默认参考测试及两项原核记录测试需要 Python 3.8+。表中仅统计主机测试。另见 [Pi 5 加法对拍](v3d-p2.zh-CN.md)与[工作组实测、样本摘要及重建](v3d-p23.zh-CN.md)。尚未复验 Linux，步数无法预测 GPU 性能。
 
 ## 复现
 
@@ -51,9 +51,10 @@ ctest --test-dir build-extra-san --output-on-failure
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C 链接、借用存储、区间边界、溢出、掩码、控制流、出错进度和重复执行 |
 | [`cli.*`](../tests/CMakeLists.txt) | 16 和 256 附近的长度、默认校验和、改名及篡改指令、错误输入、预算和两级帮助 |
 | [`v3d.*`](../tests/v3d.cpp) | 原始代码和镜像执行、双发射、谓词、延迟槽、TMU、损坏镜像、偏移哨兵和 PC 23 改写实验 |
+| `v3d.barriers` · `v3d.atomics` · `v3d.workgroups` · [`cli.waves_reference`](../examples/p23/verify.py) | 分轮会合、缺失屏障、共享窗口隔离、原子权限和旧值、多维边界、两种交错及输出保护区 |
 | `ewokos.*` · `legacy.*` | 两版镜像的 `vec_add` 和 `vec_mul` 都覆盖 1、4、17、128、4097、16384 个元素。偏移测试另用 1027 个值和 0、4 字节偏移。 |
 
-[CLI 校验](../cli/v3d.cpp)除下列五种激活函数外，对所有输出逐字逐位比较。55 核版共校验 11 个入口，39 核版校验 2 个入口。镜像解析成功不能证明其他入口计算正确。
+[CLI 校验](../cli/v3d.cpp)除下列五种激活函数外，对所有输出逐字逐位比较。计入 `fence_probe` 和 `atomic_hist`，55 核版共校验 13 个入口，39 核版校验 2 个入口。镜像解析成功不能证明其他入口计算正确。
 
 - `scale_f32`、`gemv`、`gemm` 和 `argmax_f32_parts` 分别对应 `scale`、`gemv`、`gemm` 和 `argmax`。argmax 仅比较 1024 个分片的值与索引。GEMV 和 GEMM 的内积长度为 7，均带偏置。
 - `silu`、`silu_mul`、`sigmoid_mul`、`gelu` 和 `gelu_mul` 五种激活函数以 double 计算再转 FP32，绝对误差上限为 `1e-5`。在各 4097 个元素的测试中，实测最大绝对误差为 `1.90735e-6`。

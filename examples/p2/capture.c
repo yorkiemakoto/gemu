@@ -1,26 +1,10 @@
 /* Standalone EwokOS AArch64 client for the pinned kernels.v3d fixture.
  * Uses only synchronous G2D IPC. No KUDA simulator or CPU kernel is linked. */
-#include "g2d_trace.h"
+#include "segment.h"
 
 enum { N = 1003, WORDS = 1024, LOCAL = 128, IMAGE = 7508 };
 static unsigned char image[IMAGE];
 static const char entry[] = "pair_add";
-
-typedef struct {
-    int id;
-    uint32_t *data;
-    ewokos_addr_t phy;
-} segment;
-
-static int allocate(segment *s, unsigned bytes) {
-    return g2d_shm_alloc_phy(bytes, &s->id, &s->data, &s->phy);
-}
-
-static g2d_canvas_t canvas(segment *s, unsigned bytes, unsigned words) {
-    g2d_canvas_t c = g2d_canvas(s->id, bytes, words, 1);
-    c.phy = s->phy;
-    return c;
-}
 
 static uint32_t bits(float f) {
     uint32_t u;

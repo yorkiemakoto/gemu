@@ -25,7 +25,9 @@ static int trace_dispatch(FILE *file, const void *image, uint32_t image_bytes,
         !count || count > 8 || !r->num_args || r->num_args > 8 ||
         r->num_uniforms > 64 || (r->num_uniforms && !params) ||
         !r->wg_count[0] || r->wg_count[0] > 65535 ||
-        r->wg_count[1] != 1 || r->wg_count[2] != 1 ||
+        !r->wg_count[1] || r->wg_count[1] > 65535 ||
+        !r->wg_count[2] || r->wg_count[2] > 65535 ||
+        (uint64_t)r->wg_count[0]*r->wg_count[1]*r->wg_count[2]*(r->wg_size/16) > UINT32_MAX ||
         !r->wg_size || r->wg_size % 16 || r->wg_size > 256 ||
         g2d_get_version(&ver) != G2D_OK || ver != 71) return -1;
 

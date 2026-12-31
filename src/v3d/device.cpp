@@ -33,6 +33,7 @@ using Mappings = std::map<uint32_t, std::shared_ptr<Buffer>>;
 struct Job {
     gemu_fence fence;
     gemu_csd csd;
+    gemu_csd_options options;
     Mappings mappings;
 };
 
@@ -43,21 +44,24 @@ T &find_handle(std::map<uint64_t, T> &handles, uint64_t id) {
     return it->second;
 }
 
-// Only the aligned, one-workgroup-per-supergroup EwokOS CL route.
+// Only one workgroup per supergroup. EwokOS CL uses this for aligned sizes.
 // CFG4 is the batch count on Pi 5 (IP revision >= 6).
 v3d::Program decode_csd(const gemu_csd &csd, const Mappings &bindings) {
     const auto *cfg = csd.cfg;
     v3d::Program p;
     p.groups = cfg[0] >> 16;
+    p.groups_y = cfg[1] >> 16;
+    p.groups_z = cfg[2] >> 16;
+    const uint64_t total = uint64_t(p.groups) * p.groups_y * p.groups_z;
     p.local_size = cfg[3] & 255;
     if (!p.local_size) p.local_size = 256;
-    const auto batches = p.local_size / 16;
+    const auto batches = (p.local_size + 15) / 16;
     const auto max_sg = (cfg[3] >> 20) & 63;
-    require(p.groups && !(cfg[0] & 65535) && cfg[1] == 65536 && cfg[2] == 65536,
-            "expected nonempty 1D CSD without workgroup offsets");
-    require(!(cfg[3] >> 26) && (!max_sg || max_sg + 1 == p.groups) &&
-            !(p.local_size % 16) && ((cfg[3] >> 8) & 15) == 1 &&
-            ((cfg[3] >> 12) & 255) + 1 == batches && cfg[4] == p.groups * batches,
+    require(total && !((cfg[0] | cfg[1] | cfg[2]) & 65535),
+            "expected nonempty CSD without workgroup offsets");
+    require(!(cfg[3] >> 26) && (!max_sg || max_sg + 1 == total) &&
+            ((cfg[3] >> 8) & 15) == 1 &&
+            ((cfg[3] >> 12) & 255) + 1 == batches && cfg[4] == total * batches,
             "unsupported CSD supergroup or inconsistent batch count");
     require((cfg[5] & 4) && !cfg[7] && cfg[6] && !(cfg[6] % 4),
             "unsupported CSD flags or uniform address");
@@ -85,6 +89,9 @@ void run_job(const Job &job, gemu_fence_info &info) {
     v3d::Result result;
     info.status = call([&] {
         auto program = decode_csd(job.csd, job.mappings);
+        program.shared_base = job.options.shared_base;
+        program.shared_bytes = job.options.shared_bytes;
+        program.reverse = job.options.reverse != 0;
         AddressSpace space(device.memory_bytes);
         for (const auto &[base, bo] : job.mappings)
             space.map(base, bo->words.data(), bo->words.size() * 4, bo->access);
@@ -181,14 +188,21 @@ gemu_status gemu_bo_free(gemu_v3d_context *ctx, gemu_bo id) {
 }
 
 gemu_status gemu_submit_csd(gemu_v3d_context *ctx, const gemu_csd *job, gemu_fence *out) {
+    return gemu_submit_csd_ex(ctx, job, nullptr, out);
+}
+
+gemu_status gemu_submit_csd_ex(gemu_v3d_context *ctx, const gemu_csd *job,
+                               const gemu_csd_options *options, gemu_fence *out) {
     return gpuemu::call([&] {
         require(ctx && job && out, "invalid submission");
+        const auto settings = options ? *options : gemu_csd_options{};
+        require(settings.reverse <= 1, "invalid schedule");
         for (const auto &[base, bo] : ctx->mappings)
             require(!bo->mapped, "unmap BO before submit");
         const auto id = next_id++;
         ctx->fences.emplace(id, gemu_fence_info{});
         try {
-            ctx->queue.push_back({id, *job, ctx->mappings});
+            ctx->queue.push_back({id, *job, settings, ctx->mappings});
         } catch (...) {
             ctx->fences.erase(id);
             throw;

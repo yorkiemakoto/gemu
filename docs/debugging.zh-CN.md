@@ -61,3 +61,7 @@ gemu: group=0 wave=0 pc=2 word=0x3800318c3803f146: TMU lane=15 out of bounds add
 ## 捕获记录
 
 `gemu diff FILE.gemutrace --trace` 打印重定位、重建的 CFG、每条指令和访存。发生差异时报告首次不一致的输出字及其最后一次 GEMU 写入。参见 [Pi 5 示例](v3d-p2.zh-CN.md)。
+
+## 工作组跟踪
+
+`gemu replay examples/p23/exchange.gemutrace --trace` 的 `barrier-wait` 和 `barrier-release` 带轮次与发出 SYNCB 的 PC。`tmuwt` 只等待本波写入。`atomic-old` 和随后的 `store` 分别报告原子操作前后的值。`group` 按 X 最快展平，`wave` 为组内序号。原子返回顺序可能不同，见 [P2.3 验证方法](v3d-p23.zh-CN.md)。

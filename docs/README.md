@@ -8,6 +8,7 @@
 - [Encode a GPUEMU-V1 program](isa.md)
 - [Run QPU code and check V3D support](v3d-p1.md)
 - [Submit CSD jobs, capture a Pi 5 dispatch, relocate and compare outputs](v3d-p2.md)
+- [Verify cross-wave barriers, atomic returns and 3D coordinates](v3d-p23.md)
 - [Read a trace and isolate a fault](debugging.md)
 - [Reproduce validation results](validation.md)
 - [Contribute changes](../CONTRIBUTING.md)

@@ -31,7 +31,7 @@ mismatch bo=2 index=997 expected=0x41560001 actual=0x41560000
 last GEMU writer thread=997 group=7 wave=6 lane=5 pc=25 word=0x3808318c3803f00c store address=0x40004f94 value=0x41560000
 ```
 
-PC is a zero-based QPU instruction index. Thread is the linear invocation number. The diagnostic reruns the same dispatch with a watch on the differing address to find its final GEMU store. An untouched word reports no store. All these events come from the interpreter. The board capture exposes no lane or PC samples.
+PC is a zero-based QPU instruction index. Thread numbers use the linear group index (X fastest) followed by the local index. The diagnostic reruns the same dispatch with a watch on the differing address to find its final GEMU store. An untouched word reports no store. All these events come from the interpreter. The board capture exposes no lane or PC samples.
 
 ## Device and queue (P2.1)
 
@@ -49,10 +49,10 @@ The eight `cfg` words use V3D 7.1 QUEUED_CFG encoding. Code and uniform **byte l
 
 | Words | Accepted CL subset | Reconstructed example |
 | --- | --- | --- |
-| 0–2 | Upper 16 bits count X/Y/Z groups. Lower 16 bits are zero offsets. Y=Z=1. | `80000 10000 10000` hex |
-| 3 | Bits 7:0 group size (0 means 256), 11:8 one group per supergroup, 19:12 batches minus one. Size must be divisible by 16. Bits 25:20 accept 0 or exact last supergroup ID. No overlap. | `7180` hex |
+| 0–2 | Upper 16 bits count X/Y/Z groups. Lower 16 bits are zero offsets. Each count is 1–65,535. | `80000 10000 10000` hex |
+| 3 | Bits 7:0 group size (0 means 256), 11:8 one group per supergroup, 19:12 batches minus one. Raw CSD uses rounded-up batches. G2D capture requires a multiple of 16. Bits 25:20 accept 0 or exact last supergroup ID. No overlap. | `7180` hex |
 | 4 | Total SIMD16 batches, using the driver's revision ≥6 rule | `40` hex |
-| 5 | 8-byte aligned code VA plus propagate-NaNs bit 2, single-segment bit 1, four-thread bit 0. Bit 2 required. Scheduling is unmodeled. | `40006005` hex |
+| 5 | 8-byte aligned code VA plus propagate-NaNs bit 2, single-segment bit 1, four-thread bit 0. Bit 2 required. Hardware thread scheduling is unmodeled. | `40006005` hex |
 | 6–7 | Uniform byte VA, then zero | `40008000 0` hex |
 
 The captured request enters [g2dd](https://github.com/MisaZhu/ewokos/blob/eaf3e9feac1b2521d320e4f9edb3dc04fc890a9b/system/gui/drivers/g2dd/g2dd.c#L2337-L2456). [vc_cl](https://github.com/MisaZhu/ewokos.hardwares/blob/27a13c018caadb03ac4658a2bd33cbd76ed882cd/raspi5/system/libs/videocore/src/vc_cl.c) resolves SSBOs. [v3d_3d_cl_dispatch](https://github.com/MisaZhu/ewokos.hardwares/blob/27a13c018caadb03ac4658a2bd33cbd76ed882cd/raspi5/system/libs/videocore/src/v3d_3d.c#L3111-L3179) expands uniforms and constructs a job. The [newer driver](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/videocore/src/v3d_g2d.c#L1983-L2018) can set MAX_SG_ID. Replay uses zero as in the pinned SDK. For CFG4 the revision-specific EwokOS writer takes precedence over the generic minus-one comment in the Linux header. The actual daemon revision, MMIO contents, hardware VAs, completion signal and timings are unobserved.
@@ -111,4 +111,4 @@ PASS synchronous_dispatch=1 fallback=none
 | Captured file | `c023e4948da69a86a6c87e2aab5602d678bc6225c619cb83f9e6b55b9a4ec043` |
 | All 1,024 output words | `b7d0b00a9325f3bb7ff54e4af3889478bb2a6fdbb92a4b7e2bc88580378a9622` |
 
-The host executed 8 × 128 invocations as 64 waves, with 2,099 interpreter steps. The tail remained `0xdeadbeef`. The [queue](../tests/device.c) and [trace](../tests/trace.cpp) tests also cover failures, address reuse, aliases, 15/16/17 tails and changed machine code. Unsupported cases include multi-dimensional launches, general packed supergroups, shared memory, spills, barriers, atomics, arbitrary embedded pointers and full runtime integration. There is no timing model.
+The host executed 8 × 128 invocations as 64 waves, with 2,099 interpreter steps. The tail remained `0xdeadbeef`. The [queue](../tests/device.c) and [trace](../tests/trace.cpp) tests also cover failures, address reuse, aliases, 15/16/17 tails and changed machine code. See [P2.3](v3d-p23.md) for multidimensional grids, barriers, atomics and `--reverse` replay. Packed supergroups, G2D shared allocation, spills, arbitrary embedded pointers and full runtime integration remain unsupported. There is no timing model.

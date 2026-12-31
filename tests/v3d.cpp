@@ -129,8 +129,91 @@ void memory() {
     expect([&] { q::run(p, bad); }, "overflowing");
 }
 
+void barriers() {
+    constexpr uint64_t sync = 0x38203192bb03f00e; // barrierid syncb ; thrsw
+    constexpr uint64_t wait = 0x38002189bb03f00f;
+    CHECK(q::disassemble(sync).find("barrierid syncb") != std::string::npos);
+    // Two independent waves take different paths. Wave 1 skips the rendezvous.
+    auto p = program({0x38007186f903f083, 0x0200001b00001000, nop, nop, nop,
+                      sync, nop, nop});
+    p.local_size = 32;
+    expect([&]{ q::run(p); }, "no progress", "wave=0 pc=5 barrier round=0");
+    p.code.insert(p.code.begin()+8, {sync, nop, nop});
+    expect([&]{ q::run(p); }, "differs", "wave=1 pc=8");
+    p.code[5] = p.code[8] = wait; // a TMU wait never requires a peer
+    CHECK(q::run(p).waves == 2);
+    // Repeat the same PC three times. The last physical wave has one lane.
+    p = program({0x39c02185f903f0c3, sync, nop, nop, 0x39e061853c03f141,
+                 0x02ffffc5ff001000, nop, nop, nop});
+    p.local_size = 17;
+    std::ostringstream log;
+    CHECK(q::run(p, {}, 200, &log).waves == 2);
+    CHECK(log.str().find("wave=1 pc=1 barrier-release round=2") != std::string::npos);
+    expect([&]{ q::run(p, {}, 4); }, "step limit", "wave=1 pc=0");
+    expect([]{ q::run(program({0x38003192bb03f00e})); }, "non-terminal THRSW");
+    expect([]{ q::run(program({0x38283192bb03f00e})); }, "unconditional BARRIERID");
+    expect([]{ q::run(program({0x38003192f903f103})); }, "unconditional BARRIERID");
+    expect([&]{ q::run(program({write_data, sync, nop, nop})); }, "outstanding TMU");
+    expect([&]{ q::run(program({sync, sw, nop})); }, "barrier delay slot");
+}
+
+void atomics() {
+    constexpr uint64_t atomic = 0x3800318df903f143; // mov tmuau,rf5
+    constexpr uint64_t sync = 0x38203192bb03f00e;
+    uint32_t count = 0;
+    const q::Buffer global[] = {{0x1000, {&count, 1}}};
+    for (uint32_t n : {1u, 15u, 16u, 17u, 255u, 256u}) {
+        auto p = program({eidx, atomic, response, sync, nop, nop,
+                          0x3800318cf903f143, response}, {0x1000, 0xffffffc7});
+        p.groups = 3;
+        p.local_size = n;
+        for (bool reverse : {false, true}) {
+            p.reverse = reverse;
+            count = 0;
+            const auto r = q::run(p, global);
+            CHECK(r.waves == 3*((n+15)/16) && count == 3*n);
+            CHECK(r.last_rf[12][0] == count);
+            // Same native addresses, now in a separate window for each group.
+            p.shared_base = 0x1000;
+            p.shared_bytes = 4;
+            CHECK(q::run(p).last_rf[12][0] == n);
+            expect([&]{ q::run(p, global); }, "overlap");
+            p.shared_base = p.shared_bytes = 0;
+        }
+    }
+    auto p = program({eidx, atomic, response}, {0x1000, 0xffffffc7});
+    count = UINT32_MAX;
+    const auto r = q::run(p, global);
+    CHECK(count == 15 && r.last_rf[12][0] == UINT32_MAX && r.last_rf[12][15] == 14);
+    p.uniforms[1] = 0xffffffcf;
+    CHECK(q::run(p, global).last_rf[12][15] == 0 && count == UINT32_MAX);
+    p.uniforms[1] = 0xffffff87; // no data would mean prefetch
+    expect([&]{ q::run(p, global); }, "cache request");
+    p.code.insert(p.code.begin()+1, write_data);
+    count = 7;
+    CHECK(q::run(p, global).last_rf[12][2] == 8 && count == 127);
+    p.uniforms[1] = 0xffffffc7; // AND with TMUD
+    CHECK(q::run(p, global).last_rf[12][0] == 127 && count == 0);
+    p.uniforms[1] = 0xffffffcf; // OR with TMUD
+    CHECK(q::run(p, global).last_rf[12][0] == 0 && count == 15);
+    p.code.insert(p.code.begin()+1, write_data);
+    expect([&]{ q::run(p, global); }, "atomic TMUD count");
+    p = program({eidx, push, 0x3808318df903f143, response}, {0x1000, 0xffffffc7});
+    CHECK(q::run(p, global).last_rf[12][0] == 15 && count == 16);
+    p.uniforms[0] += 2;
+    expect([&]{ q::run(p, global); }, "atomic lane=0", "unaligned");
+    p.uniforms[0] = 0x2000;
+    expect([&]{ q::run(p, global); }, "atomic lane=0", "out of bounds");
+    p.shared_base = 0xfffffffc;
+    p.shared_bytes = 8;
+    expect([&]{ q::run(p, global); }, "shared memory window");
+    p = program({});
+    p.groups = p.groups_y = p.groups_z = 65535;
+    expect([&]{ q::run(p); }, "dispatch shape");
+}
+
 void faults() {
-    for (uint64_t word : {0ULL, 0x39c02189f903fc03ULL, 0x38203192bb03f00eULL,
+    for (uint64_t word : {0ULL, 0x39c02189f903fc03ULL, 0x38203192bb03f00dULL,
                           0x3b803186bb03f000ULL, 0x38043186bb03f000ULL,
                           0x0200000800000000ULL, 0x38003186ff03f000ULL}) {
         expect([&] { q::run(program({nop, word})); }, "pc=1", "word=0x");
@@ -150,7 +233,7 @@ void faults() {
     auto p = program({});
     p.code.pop_back();
     expect([&] { q::run(p); }, "missing thread end", "pc=4 word=");
-    p.local_size = 17;
+    p.local_size = 257;
     expect([&] { q::run(p); }, "dispatch shape");
 }
 
@@ -213,6 +296,31 @@ void image(const Bytes &data) {
     expect([&] { q::bind(corrupt, "pair_add", args, 129); }, "QUNIFORM");
 }
 
+void probes(const Bytes &image) {
+    for (uint32_t n : {1u, 15u, 16u, 17u, 127u, 128u, 129u, 1003u}) {
+        std::vector<uint32_t> x(n), p(n+1), qout(n+1);
+        const q::Buffer maps[] = {{0x1000, x}, {0x2000, p}, {0x3000, qout}};
+        const uint32_t args[] = {0x1000, 0x2000, 0x3000, n};
+        const uint32_t hist_args[] = {0x1000, 0x2000, n};
+        auto fence = q::bind(image, "fence_probe", args, n);
+        auto hist = q::bind(image, "atomic_hist", hist_args, n);
+        for (bool reverse : {false, true}) {
+            fence.reverse = hist.reverse = reverse;
+            std::fill(p.begin(), p.end(), 0xdeadbeef);
+            std::fill(qout.begin(), qout.end(), 0xdeadbeef);
+            q::run(fence, maps);
+            for (uint32_t i = 0; i < n; ++i) {
+                CHECK(p[i] == i*3+1);
+                CHECK(qout[i] == ((i^1) < n ? (i^1) : i)*3+1);
+            }
+            CHECK(p[n] == 0xdeadbeef && qout[n] == 0xdeadbeef);
+            p[0] = 9;
+            q::run(hist, maps);
+            CHECK(p[0] == n+9 && p[1] == (n == 1 ? 0xdeadbeefu : 4u));
+        }
+    }
+}
+
 // Reproduce the input values and dispatch geometry of the EwokOS vec_add
 // board check, including both interior pointers. Check guard words too.
 void offset(const Bytes &data, std::string_view entry) {
@@ -244,8 +352,11 @@ int main(int argc, char **argv) {
         else if (name == "predicates") predicates();
         else if (name == "control") control();
         else if (name == "memory") memory();
+        else if (name == "barriers") barriers();
+        else if (name == "atomics") atomics();
         else if (name == "faults") faults();
         else if (name == "image" && argc == 3) image(read_image(argv[2]));
+        else if (name == "probes" && argc == 3) probes(read_image(argv[2]));
         else if (name == "offset" && argc == 4) offset(read_image(argv[2]), argv[3]);
         else throw std::runtime_error("invalid test");
         return 0;

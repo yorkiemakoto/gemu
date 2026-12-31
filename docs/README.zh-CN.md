@@ -8,6 +8,7 @@
 - [编写 GPUEMU-V1 程序](isa.zh-CN.md)
 - [运行 QPU 代码与查询 V3D 支持矩阵](v3d-p1.zh-CN.md)
 - [提交 CSD、捕获 Pi 5 派发、换址回放与逐位对拍](v3d-p2.zh-CN.md)
+- [验证跨波屏障、原子返回值和三维坐标](v3d-p23.zh-CN.md)
 - [读取跟踪记录与定位故障](debugging.zh-CN.md)
 - [复现验证结果](validation.zh-CN.md)
 - [参与开发](../CONTRIBUTING.zh-CN.md)

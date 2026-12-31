@@ -27,7 +27,7 @@ After the [Release build](../README.md), run these commands from the repository 
 ./build-release/gemu v3d run examples/v3d/lanes.hex --hex --uniform 0x1000 --buffer 0x1000:16 --trace
 ```
 
-A raw program runs one SIMD16 wave. Repeat `--uniform` in consumption order. `--buffer ADDR:WORDS[:FILL]` maps 32-bit words at the given GPU address, zero-filled by default. Manual mappings may total 2²⁴ words. The CLI prints all mapped words after execution. Use `--single` only for single-segment raw programs.
+A raw program defaults to one SIMD16 wave. Repeat `--uniform` in consumption order. `--buffer ADDR:WORDS[:FILL]` maps 32-bit words at the given GPU address, zero-filled by default. Manual mappings may total 2²⁴ words. The CLI prints all mapped words after execution. Use `--single` only for single-segment raw programs.
 
 The trace reports the group, wave, uniform cursor, flag A mask, PC, raw word and decoded instruction before each step. The first word `39816184bb03f002` writes EIDX into rf4 and broadcasts the first uniform into rf5. The second computes the byte offset while writing TMUD. The next word submits the address. Memory then contains the lane IDs 0 through 15.
 
@@ -47,13 +47,14 @@ The trace reports the group, wave, uniform cursor, flag A mask, PC, raw word and
 
 | Area | Implemented | Boundary |
 | --- | --- | --- |
-| [Image loading](../src/v3d/image.cpp) | KFAT v1 arch 71 / kind 4, KVD7 v1 with 580- or 584-byte records, GPD3 v6 compute payloads | Both layouts are checked. Ambiguous records fail. No shared memory, spills or row reshaping at launch. |
-| Dispatch | Reflected argument ordinals, uniform types 0, 1 and 19, grid-stride cap of 24 groups | 1D only, 1–65,535 groups, local size 16–256 in multiples of 16. Code must guard tail invocations. |
+| [Image loading](../src/v3d/image.cpp) | KFAT v1 arch 71 / kind 4, KVD7 v1 with 580- or 584-byte records, GPD3 v6 compute payloads | Both layouts are checked. Ambiguous records fail. No KVD7 shared allocation, spills or row reshaping. |
+| Dispatch | Reflected argument ordinals, uniform types 0, 1 and 19, grid-stride cap of 24 X groups | 1–3 dimensions, 1–65,535 groups per axis, 1–256 local invocations. Code must guard tail invocations. |
 | [Decode](../src/v3d/decode.cpp) | Up to 65,536 words, dual ADD/MUL, signals, four read addresses and 48 small immediates | Unsupported operations, packing, magic targets and overlapping register writes fail with PC and word. Container and binding checks precede execution. |
-| [Waves](../src/v3d/execute.cpp) | 64 registers of 16×32 bits per wave, EIDX, group X in the low 16 bits of rf3, local index in high bits of rf2. Both ALUs see old values and predicates. | Groups and waves run sequentially. No hardware scheduling, pixel masks or timing. |
+| [Waves](../src/v3d/execute.cpp) | 64 registers of 16×32 bits per wave, EIDX, group X/Y in rf3, Z and linear local index in rf2. Both ALUs see old values and predicates. | Groups run sequentially, waves interleave. No hardware scheduling, pixel masks or timing. |
 | Integer and FP32 | MOV, add/subtract, min/max, shifts, ROR, bit operations, CLZ, SMUL24, MULTOP + UMUL24, FP32 add/subtract/multiply, min/max, flag-only FCMP, absolute inputs, conversions, reciprocal, rsqrt, exp2 and log2 | Host float and math library. No packed half inputs or outputs. Subnormal values, NaN selection, signed zeros and exact SFU rounding remain unverified. Out-of-range float-to-integer conversions fail. |
-| Control | A/B and inverted predicates, PUSHZ/N/C, selected updates, lane 0 and ANY/ALL branches, three delay slots | Relative targets only, MSFIGN none/p across all 16 lanes, no link register or uniform operations in branch delay slots. Carry supported for MIN, SUB, ADD and FCMP. |
-| Memory | LDUNIF, LDUNIFRF, UNIFA reads, TMUD, TMUA, TMUAU, LDTMU, TMUWT. Scalar and 2–4 component transfers return in issue order. | Aligned 32-bit GPU addresses, 256 MiB mapped per run. Stores are immediately visible and TMUWT adds no waiting. No textures, atomics, cache model or workgroup barriers. |
+| Control | A/B and inverted predicates, PUSHZ/N/C, selected updates, lane 0 and ANY/ALL branches, three delay slots | Relative targets only, MSFIGN none/p across active lanes, no link register or uniform operations in branch delay slots. Carry supported for MIN, SUB, ADD and FCMP. |
+| Memory | LDUNIF, LDUNIFRF, UNIFA reads, TMUD, TMUA, TMUAU, LDTMU, TMUWT. Scalar and 2–4 component transfers return in issue order. | Aligned 32-bit GPU addresses, 256 MiB mapped per run. TMUWT drains pending stores. No textures or cache model. |
+| [Workgroups](v3d-p23.md) | BARRIERID → SYNCB with THRSW, per-round release, private TMU window, 32-bit atomic INC/DEC, ADD, AND and OR with old-value return | One group per supergroup. No arbitrary TSY programs, compare-and-swap, float atomics or device-wide rendezvous. |
 | Termination | Multi-segment code marks the last switch with two consecutive THRSWs. The next legal THRSW starts termination. Single-segment code starts at the first THRSW. Both execute two end delay slots. | Missing termination, illegal switches including three consecutive THRSWs and unconsumed TMU data fail. The default step limit is 10,000,000 across passes. |
 
 A taken branch targets `PC + 4 + byte_offset / 8`. BU also consumes a uniform word. On a taken branch the signed byte displacement divided by four is added to the cursor **after** consumption. See Mesa's [branch scheduling](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/v3dcompiler/mesa/src/broadcom/compiler/qpu_schedule.c#L2960-L2985) and [termination checks](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/v3dcompiler/mesa/src/broadcom/compiler/qpu_validate.c#L349-L371). Ordinary THRSW instructions do not end execution. The [C++20 API](../include/gemu/v3d.hpp) accepts custom buffers, streams and launch geometry and returns the last wave's register snapshot. Faults throw `std::runtime_error` and earlier stores remain visible.
@@ -91,15 +92,15 @@ The repository excludes external images. See [validation](validation.md) for fil
 ./build-release/gemu v3d run "$OPS55" --entry argmax_f32_parts --check argmax --size 4097
 ```
 
-- The 55-kernel image has results for 11 entries. At size 4,097, vec_add, vec_mul, scale_f32, gemv, gemm and argmax_f32_parts match bit for bit using add, mul, scale, gemv, gemm and argmax respectively. GEMV uses seven columns and bias. Argmax checks values and indices for 1,024 partitions before the global reduction.
-- The checks for silu, silu_mul, sigmoid_mul, gelu and gelu_mul have the same names as their entries. The reference uses double precision and converts to FP32. Across 4,097 inputs the largest absolute error was 1.90735e−6 against a limit of 1e−5. Numerical behavior remains unverified for the other 44 kernels.
+- The 55-kernel image has results for 13 entries including the two P2.3 probes. At size 4,097, vec_add, vec_mul, scale_f32, gemv, gemm and argmax_f32_parts match bit for bit using add, mul, scale, gemv, gemm and argmax respectively. GEMV uses seven columns and bias. Argmax checks values and indices for 1,024 partitions before the global reduction.
+- The checks for silu, silu_mul, sigmoid_mul, gelu and gelu_mul have the same names as their entries. The reference uses double precision and converts to FP32. Across 4,097 inputs the largest absolute error was 1.90735e−6 against a limit of 1e−5. Numerical behavior remains unverified for the other 42 kernels.
 - The 39-kernel image also passed vec_add and vec_mul. Both images cover 1, 4, 17, 128, 4,097 and 16,384 inputs, including scalar, vec4 and grid-stride loops. The raw 55-kernel KVD7 was also tested with vector addition and multiplication at 16,384 inputs.
 - **Historical decode comparison.** A separate tool ran Mesa's `v3d_qpu_disasm` (ver=71, rev=10) on the 11 + 2 external entries, four bundled entries and lanes.bin. After normalizing whitespace, immediate number bases and relative uniform text, all 1,264 words matched. GEMU builds and runs without Mesa.
 - **Historical board evidence.** The [EwokOS Pi 5 record](https://github.com/MisaZhu/ewokos/blob/9bd32e040022ccb0486e72a5c1f2197b23119d6f/docs/benchmark/raspi5-kuda-step-by-step.zh.md) summarizes passing runs. The host [offset test](../tests/v3d.cpp) reproduces the [board inputs](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/kuda/test/vec_add.c#L36-L82) with 1,027 elements, byte offsets 0 and 4 and 5×256 requested invocations. The image determines group size. CPU results match bit for bit and guard words remain intact. There is no per-element board dump for the same binary and inputs, so direct hardware comparison is still pending.
 
-### Minimal unsupported cases
+### Native probe regressions
 
-With the 55-kernel image, each command should exit 1. `fence_probe` fails at PC 24, `0x38203192bb03f00e`, on BARRIERID / SYNCB, which requires workgroup synchronization. `atomic_hist` fails at PC 25, `0x3828318d3803f011`, on TMU configuration `0xffffffc7`, which requires verified atomic read-modify-write semantics. Execution stops without skipping instructions or invoking a CPU substitute.
+Both 55-kernel commands now succeed. `fence_probe` reaches the workgroup barrier at PC 24, `0x38203192bb03f00e`. At PC 25, `atomic_hist` issues `0x3828318d3803f011` with configuration `0xffffffc7` and no TMUD, an atomic increment. See the [same-code Pi 5 comparison](v3d-p23.md).
 
 ```sh
 ./build-release/gemu v3d run "$OPS55" --entry fence_probe --size 1 \

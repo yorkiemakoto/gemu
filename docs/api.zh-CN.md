@@ -49,6 +49,7 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 | `extract(image, entry)` | 校验 KFAT/KVD7 字节并提取所选入口的指令字，不绑定参数，也不解码指令。 |
 | `disassemble(word, pc)` | 反汇编一个字。传入从 0 开始的指令序号用于诊断。 |
 | `bind(image, entry, args, invocations)` | 返回持有代码、uniform 和派发形状的 `Program`。按源码顺序每个参数传一个 `uint32_t`。指针使用 32 位 GPU 字节地址（IOVA），标量传位模式。`invocations` 控制派发规模，内核的 `n` 仍须单独传入。 |
+| `bind_nd(image, entry, args, {x,y,z})` | 传各轴调用数，按编译时局部形状分别向上取整。`bind` 对应 `{invocations,1,1}`。 |
 | `run(program, buffers, max_steps, trace)` | 为本次调用映射存储，同步执行并返回 `Result`。默认预算 10000000，传 0 非法。传入 `std::ostream*` 可在每条指令执行前输出跟踪信息。 |
 
 原始程序直接填写 `Program::code` 和 `uniforms`。默认一组、16 个本地调用、多段结束序列。仅当程序需要在首个 THRSW 后执行两条结束延迟槽就退出时，设置 `single_segment = true`。
@@ -60,3 +61,5 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 ## V3D 设备与捕获
 
 [device.h](../include/gemu/device.h) 提供 C11 队列、BO 和 Fence 接口。[trace.hpp](../include/gemu/trace.hpp) 将记录解析为提交和独立的期望输出。生命周期、错误语义与示例见 [P2 指南](v3d-p2.zh-CN.md)。
+
+`Program::groups`、`groups_y`、`groups_z` 分别是三轴组数，`local_size` 为组内调用总数。`gemu_submit_csd_ex` 在原 CSD 之外复制可选的 `gemu_csd_options`。和 `Program` 一样，可设 `shared_base`、`shared_bytes` 和 `reverse`，全零保持默认。`Dispatch::options` 只供主机选择回放参数。C 接口保留原有结构布局，C++ 调用方应随静态库重新编译。见 [P2.3](v3d-p23.zh-CN.md)。

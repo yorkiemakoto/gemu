@@ -24,10 +24,13 @@ constexpr char usage[] =
     "Raw QPU code defaults to little-endian binary and one SIMD16 wave.\n"
     "  --hex           Read one 16-digit hexadecimal word per line.\n"
     "  --single        Start the end sequence at the first THRSW.\n"
+    "  --groups X:Y:Z  Raw workgroup counts (default 1:1:1).\n"
+    "  --local N       Raw local invocation count, 1..256 (default 16).\n"
     "  --uniform U32   Append a uniform word (repeatable).\n"
     "\n"
     "Images (KFAT or KVD7) require --entry NAME.\n"
     "  --size N        1..1048576 invocations or check inputs (default 1003).\n"
+    "  --extent X:Y:Z  Invocation counts for manual image binding instead of --size.\n"
     "  --arg U32       Append a scalar or GPU address in parameter order.\n"
     "  --check MODE    Supply arguments and buffers and compare with a CPU reference.\n"
     "                  add, mul, sum, gemm, gemv, scale, argmax, silu, silu_mul,\n"
@@ -35,6 +38,8 @@ constexpr char usage[] =
     "\n"
     "Run options (numbers are decimal or 0x-prefixed uint32 values)\n"
     "  --buffer SPEC   Map ADDR:WORDS[:FILL] (repeatable, default fill 0, no --check).\n"
+    "  --shared A:N    Group-private window at byte VA A, N words (manual runs).\n"
+    "  --reverse       Alternate group/wave order and issue quantum (manual runs).\n"
     "  --max-steps N   Total QPU instruction budget (default 10000000).\n"
     "  --trace         Print instructions to stderr before execution.";
 
@@ -51,6 +56,18 @@ uint32_t number(std::string_view text) {
     return result;
 }
 
+qpu::Extent dimensions(std::string_view value) {
+    qpu::Extent dims{};
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        const auto sep = value.find(':');
+        if ((sep == value.npos) != (axis == 2)) fail("expected X:Y:Z");
+        dims[axis] = number(value.substr(0, sep));
+        if (!dims[axis]) fail("zero dispatch dimension");
+        if (axis < 2) value.remove_prefix(sep + 1);
+    }
+    return dims;
+}
+
 struct Mapping {
     uint32_t addr;
     Words words;
@@ -61,16 +78,19 @@ struct Options {
     Words args, uniforms;
     std::vector<Mapping> buffers;
     uint32_t n = 1003, limit = 10'000'000;
-    bool trace = false, hex = false, single = false;
+    bool trace = false, hex = false, single = false, reverse = false;
+    qpu::Extent groups{1, 1, 1}, extent{};
+    uint32_t local = 16, shared = 0, shared_bytes = 0;
 };
 
 Options parse(int argc, char **argv) {
     Options opts;
     size_t mapped = 0;
-    bool size_set = false;
+    bool size_set = false, raw_shape = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--trace") { opts.trace = true; continue; }
+        if (flag == "--reverse") { opts.reverse = true; continue; }
         if (flag == "--hex") { opts.hex = true; continue; }
         if (flag == "--single") { opts.single = true; continue; }
         if (++i == argc) fail("missing value for " + std::string(flag));
@@ -78,7 +98,17 @@ Options parse(int argc, char **argv) {
         if (flag == "--entry") opts.entry = value;
         else if (flag == "--check") opts.check = value;
         else if (flag == "--size") { opts.n = number(value); size_set = true; }
-        else if (flag == "--max-steps") opts.limit = number(value);
+        else if (flag == "--groups") { opts.groups = dimensions(value); raw_shape = true; }
+        else if (flag == "--local") { opts.local = number(value); raw_shape = true; }
+        else if (flag == "--extent") opts.extent = dimensions(value);
+        else if (flag == "--shared") {
+            const auto sep = value.find(':');
+            if (sep == value.npos || opts.shared_bytes) fail("expected one --shared ADDR:WORDS");
+            opts.shared = number(value.substr(0, sep));
+            const auto count = number(value.substr(sep + 1));
+            if (!count || count > 16384) fail("invalid shared memory size");
+            opts.shared_bytes = count * 4;
+        } else if (flag == "--max-steps") opts.limit = number(value);
         else if (flag == "--arg") opts.args.push_back(number(value));
         else if (flag == "--uniform") opts.uniforms.push_back(number(value));
         else if (flag == "--buffer") {
@@ -94,11 +124,15 @@ Options parse(int argc, char **argv) {
         } else fail("unknown V3D option " + std::string(flag));
     }
     if (!opts.n || opts.n > 1048576 || !opts.limit) fail("invalid size or step limit");
+    if (opts.extent[0] && (size_set || !opts.check.empty() || opts.entry.empty()))
+        fail("--extent requires manual image binding without --size");
     if (opts.entry.empty()) {
         if (!opts.args.empty() || !opts.check.empty() || size_set)
             fail("--arg, --size and --check require --entry");
     } else {
-        if (opts.hex || opts.single || !opts.uniforms.empty()) fail("raw option with image entry");
+        if (raw_shape || opts.hex || opts.single || !opts.uniforms.empty()) fail("raw option with image entry");
+        if (!opts.check.empty() && (opts.reverse || opts.shared_bytes))
+            fail("--reverse and --shared require manual runs");
         if (!opts.check.empty() && (!opts.args.empty() || !opts.buffers.empty()))
             fail("--check supplies its own arguments and buffers");
     }
@@ -150,7 +184,7 @@ struct Runner {
         auto result = qpu::run(program, buffers, opts.limit - steps, opts.trace ? &std::cerr : nullptr);
         steps += result.steps;
         waves += result.waves;
-        groups += program.groups;
+        groups += uint64_t(program.groups) * program.groups_y * program.groups_z;
         ++passes;
     }
 };
@@ -327,9 +361,18 @@ int v3d_main(int argc, char **argv) {
             program.code = raw_code(file, opts.hex);
             program.uniforms = opts.uniforms;
             program.single_segment = opts.single;
+            program.groups = opts.groups[0];
+            program.groups_y = opts.groups[1];
+            program.groups_z = opts.groups[2];
+            program.local_size = opts.local;
+        } else if (opts.extent[0]) {
+            program = qpu::bind_nd(file, opts.entry, opts.args, opts.extent);
         } else {
             program = qpu::bind(file, opts.entry, opts.args, opts.n);
         }
+        program.reverse = opts.reverse;
+        program.shared_base = opts.shared;
+        program.shared_bytes = opts.shared_bytes;
         std::vector<qpu::Buffer> buffers;
         for (auto &m : opts.buffers) buffers.push_back({m.addr, m.words});
         runner.execute(program, buffers);

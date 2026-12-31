@@ -18,6 +18,7 @@ struct Dispatch {
     std::vector<uint64_t> code;
     std::vector<uint32_t> uniforms;
     gemu_csd csd{};
+    gemu_csd_options options{}; // host overrides, never deserialized
 };
 
 struct Capture {

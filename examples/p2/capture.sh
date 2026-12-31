@@ -5,8 +5,13 @@ set -euo pipefail
 : "${PI_ALIAS:?set PI_ALIAS to its known_hosts alias}"
 client=${1:-build-board/capture}
 image="$(dirname "$0")/../v3d/kernels.v3d"
+digest=fe39a8d83c9af81efedf8ea607664246ef9e35a8d382c7c6570529cf5eb1f014
+if [[ $# == 2 ]]; then
+    image=$2
+    digest=$(python3 "$(dirname "$0")/../p23/prepare.py" --check "$image")
+fi
 [[ -x $client && $PI_HOST =~ ^[a-zA-Z0-9_.-]+$ && $PI_HOST != -* ]]
-[[ $(shasum -a 256 "$image" | cut -d ' ' -f1) == fe39a8d83c9af81efedf8ea607664246ef9e35a8d382c7c6570529cf5eb1f014 ]]
+[[ $(shasum -a 256 "$image" | cut -d ' ' -f1) == "$digest" ]]
 opts=(-o HostName="$PI_HOST" -o HostKeyAlias="$PI_ALIAS" -o StrictHostKeyChecking=yes
       -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=7)
 if [[ -n ${PI_SSH_CONFIG:-} ]]; then opts+=(-F "$PI_SSH_CONFIG"); fi

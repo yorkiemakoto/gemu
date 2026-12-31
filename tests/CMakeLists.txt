@@ -70,7 +70,7 @@ add_test(NAME cli.compat COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:gemu>"
 
 add_executable(v3d_unit v3d.cpp)
 target_link_libraries(v3d_unit PRIVATE gemu_lib)
-foreach(case alu predicates control memory faults)
+foreach(case alu predicates control memory faults barriers atomics)
     add_test(NAME v3d.${case} COMMAND v3d_unit ${case})
 endforeach()
 set(v3d_dir "${PROJECT_SOURCE_DIR}/examples/v3d")
@@ -154,4 +154,39 @@ find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME cli.pi_reference COMMAND "${Python3_EXECUTABLE}"
              "${PROJECT_SOURCE_DIR}/examples/p2/verify.py" "$<TARGET_FILE:gemu>" "${pi_trace}")
+endif()
+
+set(p23 "${PROJECT_SOURCE_DIR}/examples/p23")
+add_test(NAME v3d.workgroups COMMAND trace_unit "${p23}/exchange.gemutrace"
+         "${p23}/tickets.gemutrace" "${p23}/coords.gemutrace")
+add_test(NAME cli.barriers COMMAND gemu diff "${p23}/exchange.gemutrace" --reverse --trace)
+set_tests_properties(cli.barriers PROPERTIES PASS_REGULAR_EXPRESSION
+    "group=2 wave=7 pc=31 barrier-release round=1")
+add_test(NAME cli.atomic COMMAND gemu replay "${p23}/tickets.gemutrace" --trace)
+set_tests_properties(cli.atomic PROPERTIES PASS_REGULAR_EXPRESSION
+    "group=0 wave=0 lane=0 pc=16 word=.* atomic-old address=0x40000004 value=0xb")
+add_test(NAME cli.grid COMMAND gemu v3d run "${v3d_dir}/lanes.bin" --local 15
+         --groups 2:2:2 --reverse --uniform 0x1000 --shared 0x1000:15)
+set_tests_properties(cli.grid PROPERTIES PASS_REGULAR_EXPRESSION "groups=8 waves=8 steps=88")
+expect_error(grid "zero dispatch dimension" v3d run "${v3d_dir}/lanes.bin" --groups 2:0:1)
+expect_error(extent "manual image binding" v3d run "${kernels}" --entry pair_add
+             --extent 17:2:1 --size 17)
+expect_error(shared "shared memory size" v3d run "${v3d_dir}/lanes.bin" --shared 0x4000:0)
+if(GEMU_EWOKOS_IMAGE)
+    add_test(NAME ewokos.probes COMMAND v3d_unit probes "${GEMU_EWOKOS_IMAGE}")
+endif()
+if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.waves_reference COMMAND "${Python3_EXECUTABLE}" -B "${p23}/verify.py"
+             --gemu "$<TARGET_FILE:gemu>" "${p23}/exchange.gemutrace"
+             "${p23}/tickets.gemutrace" "${p23}/coords.gemutrace")
+    if(GEMU_EWOKOS_IMAGE)
+        set(restored "${CMAKE_CURRENT_BINARY_DIR}/p23")
+        add_test(NAME ewokos.restore COMMAND "${Python3_EXECUTABLE}" "${p23}/prepare.py"
+                 "${restored}" "${GEMU_EWOKOS_IMAGE}")
+        set_tests_properties(ewokos.restore PROPERTIES FIXTURES_SETUP pi_probes)
+        add_test(NAME ewokos.pi_probes COMMAND "${Python3_EXECUTABLE}" -B "${p23}/verify.py"
+                 --gemu "$<TARGET_FILE:gemu>" "${restored}/fence_probe.gemutrace"
+                 "${restored}/atomic_hist.gemutrace")
+        set_tests_properties(ewokos.pi_probes PROPERTIES FIXTURES_REQUIRED pi_probes)
+    endif()
 endif()

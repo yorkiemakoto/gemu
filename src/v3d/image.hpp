@@ -11,6 +11,6 @@ struct ComputeStage {
 
 ComputeStage bind_cl(std::span<const uint8_t> image, std::string_view entry,
                      std::span<const uint32_t> params, std::span<const uint32_t> ssbo,
-                     uint32_t groups, uint32_t local);
+                     Extent groups, uint32_t local);
 
 } // namespace gpuemu::v3d

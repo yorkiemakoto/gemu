@@ -179,17 +179,33 @@ std::vector<uint64_t> extract(std::span<const uint8_t> image, std::string_view e
 
 Program bind(std::span<const uint8_t> image, std::string_view entry,
              std::span<const uint32_t> args, uint32_t invocations) {
+    return bind_nd(image, entry, args, {invocations, 1, 1});
+}
+
+Program bind_nd(std::span<const uint8_t> image, std::string_view entry,
+                std::span<const uint32_t> args, Extent invocations) {
     const auto kernel = select({image}, entry);
     const auto [r, b] = kernel;
-    if (args.size() != r.u16(160) || !invocations) reject("argument count or invocation count mismatch");
-    if (r.u32(140) != 1 || r.u32(144) != 1 || r.u16(174) || r.u32(152))
-        reject("only 1D kernels without row reshaping or spills are supported");
+    if (args.size() != r.u16(160)) reject("argument count mismatch");
+    if (r.u16(174) || r.u32(152)) reject("unsupported row reshaping or spills");
 
     Program p;
     p.code = kernel.code();
-    p.local_size = r.u32(136);
-    p.groups = 1 + (invocations - 1) / p.local_size;
-    if (r.u16(176)) p.groups = std::min(p.groups, 24u);
+    Extent groups{};
+    p.local_size = 1;
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        if (!invocations[axis]) reject("invalid invocation count");
+        const auto local = r.u32(136 + axis * 4);
+        p.local_size *= local;
+        groups[axis] = 1 + (invocations[axis] - 1) / local;
+    }
+    if (r.u16(176)) groups[0] = std::min(groups[0], 24u);
+    if (std::any_of(groups.begin(), groups.end(), [](auto n) { return n > 65535; }) ||
+        uint64_t(groups[0]) * groups[1] * groups[2] * ((p.local_size + 15) / 16) > UINT32_MAX)
+        reject("invalid V3D dispatch shape");
+    p.groups = groups[0];
+    p.groups_y = groups[1];
+    p.groups_z = groups[2];
     p.single_segment = b.bytes[637] != 0;
 
     std::vector<uint32_t> params(r.u32(156));
@@ -208,8 +224,8 @@ Program bind(std::span<const uint8_t> image, std::string_view entry,
     }
     for (unsigned axis = 0; axis < 3; ++axis) {
         const auto grid = r.u16(178 + axis * 2), block = r.u16(184 + axis * 2);
-        if (grid != 0xffff) params[grid] = axis ? 1 : p.groups;
-        if (block != 0xffff) params[block] = axis ? 1 : p.local_size;
+        if (grid != 0xffff) params[grid] = groups[axis];
+        if (block != 0xffff) params[block] = r.u32(136 + axis * 4);
     }
     expand(p, b, params, ssbo);
     return p;
@@ -217,14 +233,14 @@ Program bind(std::span<const uint8_t> image, std::string_view entry,
 
 ComputeStage bind_cl(std::span<const uint8_t> image, std::string_view entry,
                      std::span<const uint32_t> params, std::span<const uint32_t> ssbo,
-                     uint32_t groups, uint32_t local) {
+                     Extent groups, uint32_t local) {
     const auto kernel = select({image}, entry);
     const auto [r, b] = kernel;
-    if (r.u32(136) != local || r.u32(140) != 1 || r.u32(144) != 1 || r.u32(152) ||
+    if (r.u32(136) * r.u32(140) * r.u32(144) != local || r.u32(152) ||
         r.u32(156) != params.size() || r.u16(166) != ssbo.size() ||
         (b.bytes[636] != 1 && b.bytes[636] != 2 && b.bytes[636] != 4))
         reject("G2D dispatch incompatible with compute stage");
-    Program p{kernel.code(), {}, groups, local, b.bytes[637] != 0};
+    Program p{kernel.code(), {}, groups[0], local, b.bytes[637] != 0, groups[1], groups[2]};
     expand(p, b, params, ssbo);
     return {std::move(p), b.bytes[636] == 4};
 }

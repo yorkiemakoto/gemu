@@ -61,3 +61,7 @@ For a report, include the exact command, input identity, first failing PC and a 
 ## Captured dispatches
 
 `gemu diff FILE.gemutrace --trace` prints relocation, reconstructed CFG, instructions and memory events. A difference reports the first mismatched output word and its last GEMU writer. See the [Pi 5 example](v3d-p2.md).
+
+## Trace a workgroup
+
+`gemu replay examples/p23/exchange.gemutrace --trace` reports `barrier-wait` and `barrier-release` with the round and issuing SYNCB PC. `tmuwt` waits for stores in this wave only. `atomic-old` and the following `store` show the values before and after an atomic operation. `group` is X-fastest and `wave` is group-relative. See [P2.3 verification](v3d-p23.md) for unordered returns.

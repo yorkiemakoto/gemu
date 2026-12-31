@@ -31,7 +31,7 @@ mismatch bo=2 index=997 expected=0x41560001 actual=0x41560000
 last GEMU writer thread=997 group=7 wave=6 lane=5 pc=25 word=0x3808318c3803f00c store address=0x40004f94 value=0x41560000
 ```
 
-PC 是从零开始的 QPU 指令序号。线程号按一维调用顺序计算。诊断时以相同提交再次执行，监视差异地址，定位最后一次 GEMU 写入。若该字从未写入，会明确报告。事件来自解释器，板端捕获层无法观测通道或 PC。
+PC 是从零开始的 QPU 指令序号。线程号按线性组序（X 最快）与组内索引计算。诊断时以相同提交再次执行，监视差异地址，定位最后一次 GEMU 写入。若该字从未写入，会明确报告。事件来自解释器，板端捕获层无法观测通道或 PC。
 
 ## 设备与队列（P2.1）
 
@@ -49,10 +49,10 @@ PC 是从零开始的 QPU 指令序号。线程号按一维调用顺序计算。
 
 | 字 | 支持的 CL 子集 | 重建示例（十六进制） |
 | --- | --- | --- |
-| 0–2 | 高 16 位为 X/Y/Z 组数，低 16 位组偏移为零。Y=Z=1。 | `80000 10000 10000` |
-| 3 | 位 7:0 为组大小（0 表示 256），11:8 表示每个超级组仅含一组，19:12 表示批数减一。组大小必须是 16 的倍数。25:20 接受 0 或最后一个超级组编号，不支持重叠。 | `7180` |
+| 0–2 | 高 16 位为 X/Y/Z 组数，低 16 位组偏移为零。每轴 1–65535 组。 | `80000 10000 10000` |
+| 3 | 位 7:0 为组大小（0 表示 256），11:8 表示每个超级组仅含一组，19:12 表示批数减一。原始 CSD 的批数向上取整，G2D 捕获要求组大小是 16 的倍数。25:20 接受 0 或最后一个超级组编号，不支持重叠。 | `7180` |
 | 4 | SIMD16 批次总数，使用驱动针对修订版 ≥6 的规则 | `40` |
-| 5 | 8 字节对齐的代码地址，位 2 为 NaN 传播标志（要求置位），位 1 为单段标志，位 0 为四线程标志。未模拟调度。 | `40006005` |
+| 5 | 8 字节对齐的代码地址，位 2 为 NaN 传播标志（要求置位），位 1 为单段标志，位 0 为四线程标志。未模拟硬件线程调度。 | `40006005` |
 | 6–7 | uniform 字节地址，随后为零 | `40008000 0` |
 
 捕获的请求送入 [g2dd](https://github.com/MisaZhu/ewokos/blob/eaf3e9feac1b2521d320e4f9edb3dc04fc890a9b/system/gui/drivers/g2dd/g2dd.c#L2337-L2456)。[vc_cl](https://github.com/MisaZhu/ewokos.hardwares/blob/27a13c018caadb03ac4658a2bd33cbd76ed882cd/raspi5/system/libs/videocore/src/vc_cl.c) 解析 SSBO，[v3d_3d_cl_dispatch](https://github.com/MisaZhu/ewokos.hardwares/blob/27a13c018caadb03ac4658a2bd33cbd76ed882cd/raspi5/system/libs/videocore/src/v3d_3d.c#L3111-L3179) 展开 uniform 并生成任务。[新版驱动](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/videocore/src/v3d_g2d.c#L1983-L2018) 可设置 MAX_SG_ID。回放按锁定 SDK 的实现取零。CFG4 采用锁定的 EwokOS 驱动针对修订版 ≥6 的实际写法，Linux 头文件中较通用的减一注释不适用于这条路径。无法在此层观测实际常驻程序修订版、MMIO 内容、硬件虚拟地址、硬件完成信号或时序。
@@ -111,4 +111,4 @@ PASS synchronous_dispatch=1 fallback=none
 | 捕获文件 | `c023e4948da69a86a6c87e2aab5602d678bc6225c619cb83f9e6b55b9a4ec043` |
 | 全部 1024 个输出字 | `b7d0b00a9325f3bb7ff54e4af3889478bb2a6fdbb92a4b7e2bc88580378a9622` |
 
-主机将 8 × 128 个调用分为 64 个波次，解释执行 2099 步。尾部始终为 `0xdeadbeef`。[队列测试](../tests/device.c)和[记录测试](../tests/trace.cpp)另覆盖故障、地址复用、别名、15/16/17 尾块与机器码改写。未支持多维派发、通用超级组打包、共享内存、寄存器溢出暂存、屏障、原子操作、任意内嵌指针与完整运行时集成。没有时序模型。
+主机将 8 × 128 个调用分为 64 个波次，解释执行 2099 步。尾部始终为 `0xdeadbeef`。[队列测试](../tests/device.c)和[记录测试](../tests/trace.cpp)另覆盖故障、地址复用、别名、15/16/17 尾块与机器码改写。多维派发、屏障、原子操作与 `--reverse` 回放见 [P2.3](v3d-p23.zh-CN.md)。仍不支持超级组打包、G2D 共享内存分配、寄存器溢出暂存、任意内嵌指针与完整运行时集成。没有时序模型。

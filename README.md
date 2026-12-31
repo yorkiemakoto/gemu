@@ -2,13 +2,14 @@
 
 English · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [GitHub](https://github.com/yorkiemakoto/gemu)
 
-GEMU runs one-dimensional SIMD16 compute programs on a CPU. Use it to test small kernels against a CPU reference, inspect QPU instructions and reproduce memory faults without a GPU.
+GEMU runs SIMD16 compute programs on a CPU. Use it to test small kernels against a CPU reference, inspect QPU instructions and reproduce memory faults without a GPU.
 
 | Backend | Input | Interface |
 | --- | --- | --- |
 | [GPUEMU-V1 (P0)](docs/isa.md) | Experimental 64-bit instructions in hex text, unsigned 32-bit arithmetic | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
 | [V3D 7.1 (P1)](docs/v3d-p1.md) | A subset of native QPU integer and FP32 instructions, raw or in kudacc KFAT/KVD7 images | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
 | [V3D 7.1 (P2.1 / P2.2)](docs/v3d-p2.md) | Ordered CSD queue, buffer objects, fences and EwokOS captures | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
+| [V3D 7.1 (P2.3)](docs/v3d-p23.md) | Multi-wave groups, barriers, integer atomics and 3D grids | `gemu diff examples/p23/exchange.gemutrace` |
 
 ## Build and test
 
@@ -51,6 +52,6 @@ The raw program writes lane IDs `0x0` through `0xf` in 11 steps. `OK` reports ex
 
 ## Scope
 
-P0 and P1 execute synchronously. A P2.1 fence wait drives queued work. P1 lacks barriers, atomics and shared memory. GEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance. [Pi 5 validation](docs/v3d-p2.md) covers one `pair_add` binary with 1,003 inputs and tail guards.
+P0 and P1 run synchronously. A fence wait drives the P2 device queue. See the [Pi 5 addition record](docs/v3d-p2.md) and [Pi 5 workgroup, atomic and 3D checks](docs/v3d-p23.md). The group-private memory window has host coverage only. GEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance.
 
 [Execution model](docs/architecture.md) · [Library examples](docs/api.md) · [Tracing and errors](docs/debugging.md)

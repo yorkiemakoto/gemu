@@ -24,6 +24,10 @@ struct Program {
     uint32_t groups = 1;
     uint32_t local_size = 16;
     bool single_segment = false;
+    // groups is X. local_size is the product of the three compiled dimensions.
+    uint32_t groups_y = 1, groups_z = 1;
+    uint32_t shared_base = 0, shared_bytes = 0; // optional group-private TMU window
+    bool reverse = false; // alternate group/wave order and issue quantum for testing
 };
 
 using Vector = std::array<uint32_t, 16>;
@@ -37,6 +41,9 @@ struct Result {
 // grid_stride kernels may reduce the requested group count.
 Program bind(std::span<const uint8_t> image, std::string_view entry,
              std::span<const uint32_t> args, uint32_t invocations);
+using Extent = std::array<uint32_t, 3>;
+Program bind_nd(std::span<const uint8_t> image, std::string_view entry,
+                std::span<const uint32_t> args, Extent invocations);
 std::vector<uint64_t> extract(std::span<const uint8_t> image, std::string_view entry);
 std::string disassemble(uint64_t word, size_t pc = 0);
 

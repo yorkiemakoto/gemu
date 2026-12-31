@@ -114,6 +114,10 @@ uint32_t AddressSpace::load(gpuemu_addr base, uint32_t index) {
     return value;
 }
 
+void AddressSpace::check_store(gpuemu_addr base, uint32_t index) {
+    (void)word(base, index, 2);
+}
+
 void AddressSpace::store(gpuemu_addr base, uint32_t index, uint32_t value) {
     std::memcpy(word(base, index, 2), &value, sizeof value);
 }

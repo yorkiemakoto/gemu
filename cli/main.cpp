@@ -18,8 +18,8 @@ using Words = std::vector<uint32_t>;
 
 constexpr char usage[] =
     "usage: gemu run FILE [--size N] [--max-steps N]\n"
-    "       gemu replay FILE.gemutrace [--trace] [--dump NEW_FILE]\n"
-    "       gemu diff FILE.gemutrace [--trace] [--dump NEW_FILE]\n"
+    "       gemu replay FILE.gemutrace [--reverse] [--trace] [--dump NEW_FILE]\n"
+    "       gemu diff FILE.gemutrace [--reverse] [--trace] [--dump NEW_FILE]\n"
     "       gemu v3d run FILE [OPTIONS]\n"
     "       gemu v3d disasm FILE [--entry NAME | --hex]\n"
     "\n"
@@ -27,6 +27,7 @@ constexpr char usage[] =
     "          --size N       1..4194304 elements (default 1003)\n"
     "          --max-steps N  Total SIMD instruction budget (default 10000000)\n"
     "replay    Relocate and execute one recorded V3D dispatch. --dump writes output BOs.\n"
+    "          --reverse changes group and wave scheduling for both replay and diff.\n"
     "diff      Compare captured outputs bitwise. --trace logs GEMU PCs and memory.\n"
     "v3d       Run or disassemble V3D 7.1 QPU code. See gemu v3d --help.";
 

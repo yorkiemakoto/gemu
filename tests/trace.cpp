@@ -1,5 +1,6 @@
 #include <gemu/trace.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 #include <fstream>
@@ -51,7 +52,8 @@ void test(const Bytes &bytes) {
     invalid(12, 42, "architecture");
     invalid(16, 0, "layer");
     invalid(20, 65536, "shape");
-    invalid(24, 2, "shape");
+    invalid(24, 0, "shape");
+    invalid(28, 65536, "shape");
     invalid(32, 64, "incompatible");
     invalid(40, UINT32_MAX, "truncated");
     invalid(44, UINT32_MAX, "section counts");
@@ -103,11 +105,91 @@ void test(const Bytes &bytes) {
     }
 }
 
+Bytes load(const char *path) {
+    std::ifstream file(path, std::ios::binary);
+    CHECK(file.good());
+    return Bytes(std::istreambuf_iterator<char>(file), {});
+}
+
+void workgroups(const Bytes &exchange, const Bytes &tickets, const Bytes &coords) {
+    auto capture = q::parse_trace(exchange);
+    auto job = capture.dispatch;
+    std::vector<gemu_event> events;
+    job.csd.user = &events;
+    job.csd.observe = [](void *p, const gemu_event *e) {
+        static_cast<std::vector<gemu_event> *>(p)->push_back(*e);
+    };
+    CHECK(q::replay(job).outputs == capture.expected);
+    unsigned arrived[3][2]{}, released[3][2]{};
+    for (auto &e : events) {
+        if (e.kind != GEMU_BARRIER_WAIT && e.kind != GEMU_BARRIER_RELEASE) continue;
+        CHECK(e.group < 3 && e.wave < 8 && e.lane == UINT32_MAX && e.value < 2);
+        CHECK(e.pc == (e.value ? 31 : 19) && e.instruction == job.code.at(e.pc));
+        unsigned &mask = arrived[e.group][e.value];
+        if (e.kind == GEMU_BARRIER_WAIT) {
+            CHECK(!(mask & (1u << e.wave)));
+            mask |= 1u << e.wave;
+        } else {
+            CHECK(mask == 255);
+            released[e.group][e.value] |= 1u << e.wave;
+        }
+    }
+    for (auto &group : released) CHECK(group[0] == 255 && group[1] == 255);
+    job.options.reverse = 1;
+    CHECK(q::replay(job).outputs == capture.expected);
+    // Keep TMUWT, replace only the first SYNCB with NOP. A wave can now
+    // read an adjacent wave's untouched data before it gets to run.
+    job.code[19] = 0x38003186bb03f000;
+    CHECK(q::replay(job).outputs != capture.expected);
+    job.options.reverse = 2;
+    fails([&]{ q::replay(job); }, "schedule");
+
+    job = q::parse_trace(tickets).dispatch;
+    for (unsigned access : {GEMU_WRITE, GEMU_READ}) {
+        job.buffers[0].permissions = access;
+        fails([&]{ q::replay(job); }, access == GEMU_WRITE ? "read denied" : "write denied");
+    }
+    job.buffers[0].permissions = 3;
+    job.uniforms[6] = 0xffffffdf;
+    fails([&]{ q::replay(job); }, "unsupported TMU configuration");
+
+    auto grid = q::parse_trace(coords);
+    auto &cfg = grid.dispatch.csd.cfg;
+    CHECK(cfg[0] == 2u<<16 && cfg[1] == 2u<<16 && cfg[2] == 2u<<16 && cfg[4] == 16);
+    CHECK(q::replay(grid.dispatch).outputs == grid.expected);
+    cfg[4] = 4;
+    fails([&]{ q::replay(grid.dispatch); }, "batch");
+    auto overflow = coords;
+    for (size_t pos : {20u, 24u, 28u}) edit(overflow, pos, 65535);
+    fails([&]{ q::parse_trace(overflow); }, "shape");
+
+    // Exercise the invocation API with the same 8x2x2 native local shape.
+    auto image = std::span(coords).subspan(56 + grid.dispatch.entry.size(), 616 + 1124);
+    std::vector<uint32_t> out(258);
+    const q::Buffer map[] = {{0x1000, out}};
+    for (uint32_t depth : {1u, 2u}) {
+        std::fill(out.begin(), out.end(), 0xdeadbeef);
+        uint32_t n = depth * 128 - 3;
+        const uint32_t args[] = {0x1004, n};
+        auto p = q::bind_nd(image, "coords", args, {15, 3, 2*depth-1});
+        CHECK(p.groups == 2 && p.groups_y == 2 && p.groups_z == depth && p.local_size == 32);
+        p.reverse = true;
+        CHECK(q::run(p, map).waves == 8*depth);
+        CHECK(out.front() == 0xdeadbeef);
+        for (unsigned i = 0; i < out.size()-1; ++i) {
+            unsigned xyz = i%16 + 256*((i/16)%4) + 65536*(i/64);
+            CHECK(out[i+1] == (i < n ? xyz : 0xdeadbeef));
+        }
+        fails([&]{ q::bind_nd(image, "coords", args, {15, 0, 1}); }, "invocation count");
+        fails([&]{ q::bind_nd(image, "coords", args, {15, UINT32_MAX, 1}); }, "shape");
+    }
+}
+
 int main(int argc, char **argv) {
     try {
-        CHECK(argc == 2);
-        std::ifstream file(argv[1], std::ios::binary);
-        test(Bytes(std::istreambuf_iterator<char>(file), {}));
+        CHECK(argc == 2 || argc == 4);
+        if (argc == 2) test(load(argv[1]));
+        else workgroups(load(argv[1]), load(argv[2]), load(argv[3]));
         return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

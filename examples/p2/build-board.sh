@@ -27,5 +27,6 @@ if [[ ! -f "$out/.ready" ]]; then
   done
   touch "$out/.ready"
 fi
-cp "$src/capture.c" "$src/g2d_trace.h" "$src/Makefile" "$out/"
+cp "${2:-$src/capture.c}" "$out/capture.c"
+cp "$src/segment.h" "$src/g2d_trace.h" "$src/Makefile" "$out/"
 make -C "$out" capture

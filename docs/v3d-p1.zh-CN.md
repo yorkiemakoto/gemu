@@ -45,12 +45,13 @@ P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码
 
 | 部分 | 支持 | 边界 |
 | --- | --- | --- |
-| [镜像与派发](../src/v3d/image.cpp) | KFAT v1 arch 71 / kind 4、KVD7 v1 两种记录、GPD3 v6 计算段，按参数序号和反射表绑定，QUNIFORM 0 / 1 / 19，grid_stride 最多 24 组 | 同时验证 580、584 字节两种布局，拒绝歧义。仅 1D，local_size 是 16 的倍数且 ≤256，组数 ≤65535。无 spill、rows_per_group、共享内存或多维重排 |
+| [镜像与派发](../src/v3d/image.cpp) | KFAT v1 arch 71 / kind 4、KVD7 v1 两种记录、GPD3 v6 计算段，按参数序号和反射表绑定，QUNIFORM 0 / 1 / 19，grid_stride 的 X 轴最多 24 组 | 同时验证 580、584 字节两种布局，拒绝歧义。1–3 维，每轴 1–65535 组，每组 1–256 个调用。无 spill、rows_per_group 或 KVD7 共享内存分配 |
 | [指令解码](../src/v3d/decode.cpp) | 完整预解码所选入口，最多 65536 字。ADD 与 MUL 两槽、信号、4 个读地址及 48 个小立即数 | 未支持的操作、打包、魔术地址、冲突写回均显式失败。错误列出 PC 和原字，容器与绑定错误在取指前报告 |
-| [SIMD 执行](../src/v3d/execute.cpp) | 每向量 64 个 16×32 位寄存器，EIDX，rf3 低 16 位为组 X，rf2 高位为本地索引。两槽先读旧值和谓词，再提交寄存器、标志与信号 | 顺序执行各组和向量。尾部仍启动完整工作组，由真实代码中的比较及谓词屏蔽。无物理 TIDX 调度、图形样本掩码或周期模型 |
+| [SIMD 执行](../src/v3d/execute.cpp) | 每向量 64 个 16×32 位寄存器，EIDX，rf3 给出组 X/Y，rf2 给出组 Z 和线性局部索引。两槽先读旧值和谓词，再提交寄存器、标志与信号 | 各组依次执行，组内各波交错执行。尾部仍启动完整工作组，由真实代码中的比较及谓词屏蔽。无物理 TIDX 调度、图形样本掩码或周期模型 |
 | 整数与浮点 | MOV、加减、MIN/MAX、移位、ROR、位运算、CLZ、SMUL24、MULTOP + UMUL24、FP32 加减乘、MIN/MAX、FCMP 标志、绝对值、整浮转换、倒数、倒平方根、EXP2、LOG2 | 以主机 float 和数学库近似。未验证非正规数、NaN 选择、带符号零或 SFU 逐位舍入。无半精度打包，浮点转整数超范围时报错 |
-| 控制 | A/B 条件与反条件，PUSHZ/N/C 和部分更新组合，A0/NA0、ANY/ALL、相对分支、3 条延迟槽 | 比较进位覆盖 MIN、SUB、ADD、FCMP。只支持计算用 MSFIGN none/p，所有 16 条通道参与。无绝对地址、链接寄存器或分支延迟槽内的 uniform 操作 |
-| 访存 | LDUNIF、LDUNIFRF、UNIFA 与递增读取，TMUD、TMUA、TMUAU、LDTMU、TMUWT。按发射顺序返回 32 位标量及 vec2/3/4 数据 | 4 字节对齐，32 位 IOVA，限 256 MiB 映射。写立即可见，TMUWT 无额外等待。无纹理、原子、缓存一致性或跨向量屏障 |
+| 控制 | A/B 条件与反条件，PUSHZ/N/C 和部分更新组合，A0/NA0、ANY/ALL、相对分支、3 条延迟槽 | 比较进位覆盖 MIN、SUB、ADD、FCMP。只支持计算用 MSFIGN none/p，仅有效通道参与。无绝对地址、链接寄存器或分支延迟槽内的 uniform 操作 |
+| 访存 | LDUNIF、LDUNIFRF、UNIFA 与递增读取，TMUD、TMUA、TMUAU、LDTMU、TMUWT。按发射顺序返回 32 位标量及 vec2/3/4 数据 | 4 字节对齐，32 位 IOVA，限 256 MiB 映射。TMUWT 完成本波未决写入。无纹理或缓存模型 |
+| [工作组](v3d-p23.zh-CN.md) | 配合 THRSW 的 BARRIERID → SYNCB，按轮释放，组内私有 TMU 窗口，32 位原子 INC/DEC、ADD、AND 和 OR，返回旧值 | 每个超级组只含一组。无任意 TSY 程序、比较交换、浮点原子或设备级会合 |
 | 结束 | 多段程序在双 THRSW 标记后的下一次合法 THRSW 进入结束序列，单段程序在首次 THRSW 进入。两种情况都执行两条结束延迟槽 | 禁止连续三次 THRSW，缺少结束或有未消费 TMU 数据即报错。`--max-steps` 是所有派发累计的指令上限，默认 10000000 |
 
 分支位移以字节表示，基准为分支 PC 加 4。BU 还消耗一个 uniform，跳转时以消耗后的游标为基准，加上有符号字节偏移除以 4。按 [Mesa 的分支调度](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/v3dcompiler/mesa/src/broadcom/compiler/qpu_schedule.c#L2960-L2985) 和 [结束校验](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/v3dcompiler/mesa/src/broadcom/compiler/qpu_validate.c#L349-L371) 处理。普通 THRSW 不结束执行。[C++20 接口](../include/gemu/v3d.hpp) 支持自定义缓冲区、流和派发形状，返回最后一个向量的寄存器快照。错误抛出 std::runtime_error，已经写入的内存保留。
@@ -88,15 +89,15 @@ CLI 输入是周期性、有正负值的二进制可精确表示小数。CPU 参
 ./build-release/gemu v3d run "$OPS55" --entry argmax_f32_parts --check argmax --size 4097
 ```
 
-- 55 核版实测 11 个入口。4097 规模下，vec_add、vec_mul、scale_f32、gemv、gemm、argmax_f32_parts 逐位相同，检查模式依次是 add、mul、scale、gemv、gemm、argmax。GEMV 固定 7 列并加偏置。argmax 比较 1024 个分片各自的值和索引，未代替后续全局归约。
-- silu、silu_mul、sigmoid_mul、gelu、gelu_mul 使用与入口同名的校验模式。以 double 公式为参考并转 FP32，4097 元素最大绝对误差 1.90735e−6，阈值 1e−5。未验证其他 44 个入口的数值行为。
+- 含 P2.3 两个探针，55 核版实测 13 个入口。4097 规模下，vec_add、vec_mul、scale_f32、gemv、gemm、argmax_f32_parts 逐位相同，检查模式依次是 add、mul、scale、gemv、gemm、argmax。GEMV 固定 7 列并加偏置。argmax 比较 1024 个分片各自的值和索引，未代替后续全局归约。
+- silu、silu_mul、sigmoid_mul、gelu、gelu_mul 使用与入口同名的校验模式。以 double 公式为参考并转 FP32，4097 元素最大绝对误差 1.90735e−6，阈值 1e−5。未验证其他 42 个入口的数值行为。
 - 39 核版同样测试 vec_add、vec_mul。两版覆盖长度 1、4、17、128、4097、16384，包括标量、vec4 和 grid-stride 循环。另对 55 核版的裸 KVD7 运行了 16384 元素的向量加乘。
 - **历史解码比对**使用当时本机配套 Mesa 的 `v3d_qpu_disasm`（ver=71、rev=10），逐字比较上述 11 + 2 个外部入口、4 个随附入口和 lanes.bin。消除空白、立即数进制和相对 uniform 文本差异后，1264/1264 相同。Mesa 只在独立校验工具中使用，构建和运行 GEMU 不依赖它。
 - **历史板端证据**来自 [EwokOS Pi 5 验证记录](https://github.com/MisaZhu/ewokos/blob/9bd32e040022ccb0486e72a5c1f2197b23119d6f/docs/benchmark/raspi5-kuda-step-by-step.zh.md) 的通过摘要。[偏移测试](../tests/v3d.cpp)按[板端测试输入](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/kuda/test/vec_add.c#L36-L82) 重现 1027 元素、0 和 4 字节偏移、5×256 个目标调用（实际组大小由镜像决定），结果与 CPU 逐位相同且哨兵不变。没有匹配镜像与输入的板端逐元素转储，无法做同一二进制的硬件差分。
 
-### 尚未支持的最小复现
+### 已解决的原生探针
 
-以下用 55 核镜像，两条命令都应退出 1。第一条在 PC 24、`0x38203192bb03f00e` 遇到 BARRIERID / SYNCB，需要工作组级同步。第二条在 PC 25、`0x3828318d3803f011` 遇到原子 TMU 配置 `0xffffffc7`，需要定义并验证读改写行为。没有跳过指令或调用 CPU 算子完成这些任务。
+以下 55 核版命令均应成功。原 `fence_probe` 在 PC 24 执行 `0x38203192bb03f00e` 的组内屏障，`atomic_hist` 在 PC 25 执行 `0x3828318d3803f011`，配置 `0xffffffc7` 且无 TMUD，表示原子自增。见 [Pi 5 同码对拍](v3d-p23.zh-CN.md)。
 
 ```sh
 ./build-release/gemu v3d run "$OPS55" --entry fence_probe --size 1 \

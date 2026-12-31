@@ -2,15 +2,15 @@
 
 [文档索引](README.zh-CN.md) · [English](architecture.md) · [库接口](api.zh-CN.md)
 
-两个后端都在 CPU 上按组号顺序执行。一个**向量（wave）**包含 16 条共享程序计数器（PC）的通道。一个向量执行一个指令字计**一步（step）**，双发射也只计一步。CLI 每轮（pass）派发一次，逐轮累加统计，并把剩余步数预算传到下一轮。
+两个后端都在 CPU 上逐组执行。一个**向量（wave）**包含 16 条共享程序计数器（PC）的通道。一个向量执行一个指令字计**一步（step）**，双发射也只计一步。CLI 每轮（pass）派发一次，逐轮累加统计，并把剩余步数预算传到下一轮。
 
 ```text
 V1 text ------> load -> gemu_dispatch -> v1::decode -> execute
 
 KFAT / KVD7 --> bind --+
-Raw QPU words ---------+-> Program -> run -> decode -> run_wave
+Raw QPU words ---------+-> Program -> run -> decode -> run_group
 
-.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> run_wave
+.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> run_group
 ```
 
 两种 ISA 的指令字都是 64 位，编码各自独立，共用带范围检查的内存实现和 C 接口错误处理。CLI 显式选择后端，负责生成输入、多轮派发和独立校验。
@@ -27,7 +27,7 @@ Raw QPU words ---------+-> Program -> run -> decode -> run_wave
 ## V3D 7.1
 
 1. [CLI](../cli/v3d.cpp) 读取原始 QPU 字或按名称精确选取镜像入口。[绑定器](../src/v3d/image.cpp) 校验容器、展开 uniform 并设置组数和组大小。反汇编路径只需 `extract` 和逐字解码，无需启动内核。
-2. [run](../src/v3d/execute.cpp) 映射借用的缓冲区，检查派发形状并[预解码](../src/v3d/decode.cpp)整个入口。每组按顺序执行 `local_size / 16` 个向量。每个向量重新初始化寄存器、谓词、uniform 游标和 TMU 队列。超出逻辑长度的线程由内核自行屏蔽。
+2. [run](../src/v3d/execute.cpp) 映射借用的缓冲区，检查派发形状并[预解码](../src/v3d/decode.cpp)整个入口。[P2.3 调度器](v3d-p23.zh-CN.md)交错执行组内 `ceil(local_size / 16)` 个波。每个向量重新初始化寄存器、谓词、uniform 游标和 TMU 队列。超出逻辑长度的线程由内核自行屏蔽。
 3. 两个 ALU 槽读取旧状态。取完信号输入后依次提交 ADD、MUL 和信号结果。相对分支有三条延迟槽，线程结束有两条。具体限制见[支持矩阵](v3d-p1.zh-CN.md)。
 4. 原始代码或手工绑定的程序运行后打印缓冲区与 `OK`。指定 `--check` 后 CLI 配置已知的参数布局，执行内核并比较全部输出。`chunk_sum` 的**一次调用**顺序处理至多 16 个输入。每组 128 个调用，默认三轮每轮只需一组，共执行 24 个向量。
 

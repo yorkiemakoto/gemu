@@ -24,14 +24,50 @@ struct Output {
 struct Wave {
     Observer observer{};
     gemu_event event{};
+    std::ostream *trace = nullptr;
+    uint32_t active = full;
+    size_t pc = 0, target = 0;
+    unsigned delay = 0, ending = 0, switch_delay = 0;
+    bool last_switch = false, done = false, syncing = false;
+    size_t barrier_pc = 0;
+    uint32_t round = 0;
+
+    bool waiting() const { return syncing && !switch_delay; }
+
+    // Keep the issue PC and lane when a later instruction drains a store.
+    std::vector<gemu_event> stores;
+
+    void emit(const gemu_event &e) const {
+        if (observer.emit) observer.emit(observer.user, &e);
+        if (!trace || e.kind == GEMU_INSTRUCTION) return;
+        *trace << "group=" << e.group << " wave=" << e.wave << " pc=" << e.pc;
+        if (e.kind == GEMU_BARRIER_WAIT || e.kind == GEMU_BARRIER_RELEASE)
+            *trace << (e.kind == GEMU_BARRIER_WAIT ? " barrier-wait" : " barrier-release")
+                   << " round=" << e.value;
+        else if (e.kind == GEMU_TMU_WAIT) *trace << " tmuwt";
+        else {
+            if (e.lane != UINT32_MAX) *trace << " lane=" << e.lane;
+            *trace << (e.kind == GEMU_LOAD ? " load" : e.kind == GEMU_STORE ? " store" : " atomic-old")
+                   << " address=0x" << std::hex << e.address << " value=0x" << e.value << std::dec;
+        }
+        *trace << '\n';
+    }
+
+    void drain(AddressSpace &memory) {
+        for (const auto &e : stores) {
+            memory.store(e.address, 0, e.value);
+            emit(e);
+        }
+        stores.clear();
+    }
 
     void report(gemu_event_kind kind, uint32_t lane, uint32_t address, uint32_t value) {
-        if (!observer.emit) return;
+        if (!observer.emit && !trace) return;
         event.kind = kind;
         event.lane = lane;
         event.address = address;
         event.value = value;
-        observer.emit(observer.user, &event);
+        emit(event);
     }
 
     RegisterFile rf{};
@@ -62,8 +98,8 @@ struct Wave {
         case 0: return true;
         case 2: return a & 1;
         case 3: return !(a & 1);
-        case 4: return a == full;
-        case 5: return a != full;
+        case 4: return a == active;
+        case 5: return a != active;
         case 6: return a != 0;
         case 7: return a == 0;
         default: reject("invalid branch condition");
@@ -82,7 +118,7 @@ struct Wave {
             case 0: a &= test; break;
             case 1: a &= ~test; break;
             case 2: a = ~a & test; break;
-            case 3: a = ~(a | test) & full; break;
+            case 3: a = ~(a | test) & active; break;
             }
         }
     }
@@ -98,7 +134,7 @@ uint32_t bits(float v) { return std::bit_cast<uint32_t>(v); }
 
 Output evaluate(const Wave &w, const Slot &s) {
     Output out;
-    out.mask = w.predicate(s.predicate);
+    out.mask = w.active & w.predicate(s.predicate);
     for (unsigned l = 0; l < 16; ++l) {
         if (!(out.mask & (1u << l))) continue;
         const auto x = source(w, s.x, l), y = source(w, s.y, l);
@@ -108,7 +144,7 @@ Output evaluate(const Wave &w, const Slot &s) {
         bool carry = false;
         constexpr uint32_t low = 0x00ffffff;
         switch (s.op) {
-        case Op::nop: case Op::tmuwt: break;
+        case Op::nop: case Op::barrierid: case Op::tmuwt: break;
         case Op::mov: v = x; break;
         case Op::add: v = x + y; carry = v < x; break;
         case Op::sub: v = x - y; carry = x < y; break;
@@ -164,6 +200,36 @@ Output evaluate(const Wave &w, const Slot &s) {
 }
 
 void tmu(Wave &w, AddressSpace &memory, const Output &out, uint32_t config) {
+    // TMUAU: bits 6:3 select the op. No TMUD means READ_INC/DEC,
+    // one TMUD selects a write operation. Both return the previous word.
+    if (config == 0xffffffc7 || config == 0xffffffcf || config == 0xffffff87) {
+        const auto op = (config >> 3) & 15;
+        if (w.data.size() > 1 || (!op && w.data.empty()))
+            reject("unsupported atomic TMUD count or cache request");
+        if (w.reads.size() == 16) reject("TMU read queue overflow");
+        w.drain(memory);
+        Vector old{};
+        for (unsigned lane = 0; lane < 16; ++lane) {
+            if (!(out.mask & (1u << lane))) continue;
+            const auto addr = out.values[lane];
+            try {
+                old[lane] = memory.load(addr, 0);
+                uint32_t next = old[lane];
+                if (w.data.empty()) next += op == 8 ? 1u : UINT32_MAX;
+                else if (op == 0) next += w.data.front()[lane];
+                else if (op == 8) next &= w.data.front()[lane];
+                else next |= w.data.front()[lane];
+                memory.store(addr, 0, next);
+                w.report(GEMU_ATOMIC_OLD, lane, addr, old[lane]);
+                w.report(GEMU_STORE, lane, addr, next);
+            } catch (const Fault &f) {
+                fail(f.status, "TMU atomic lane=%u %s", lane, f.message);
+            }
+        }
+        w.reads.push_back(old);
+        w.data.clear();
+        return;
+    }
     unsigned width = config & 7;
     if ((config & ~7u) != 0xfffffff8u || (width != 7 && (width < 2 || width > 4)))
         reject("unsupported TMU configuration " + std::to_string(config));
@@ -171,17 +237,29 @@ void tmu(Wave &w, AddressSpace &memory, const Output &out, uint32_t config) {
     const bool store = !w.data.empty();
     if (store && w.data.size() != width) reject("TMUD count does not match TMU width");
     if (!store && w.reads.size() + width > 16) reject("TMU read queue overflow");
+    // At most one store packet per wave. Complete it before the next
+    // request, a wait, a barrier or thread end. Validate at issue time.
+    w.drain(memory);
     for (unsigned component = 0; component < width; ++component) {
         Vector result{};
         for (unsigned lane = 0; lane < 16; ++lane) {
             if (!(out.mask & (1u << lane))) continue;
             const auto base = out.values[lane];
-            if (base > UINT32_MAX - component * 4) reject("TMU address overflow");
+            if (base > UINT32_MAX - component * 4)
+                reject("TMU address overflow lane=" + std::to_string(lane));
             try {
-                if (store) memory.store(base, component, w.data[component][lane]);
-                else result[lane] = memory.load(base, component);
-                w.report(store ? GEMU_STORE : GEMU_LOAD, lane, base + 4 * component,
-                         store ? w.data[component][lane] : result[lane]);
+                if (store) {
+                    memory.check_store(base, component);
+                    auto e = w.event;
+                    e.kind = GEMU_STORE;
+                    e.lane = lane;
+                    e.address = base + 4 * component;
+                    e.value = w.data[component][lane];
+                    w.stores.push_back(e);
+                } else {
+                    result[lane] = memory.load(base, component);
+                    w.report(GEMU_LOAD, lane, base + 4 * component, result[lane]);
+                }
             } catch (const Fault &f) {
                 fail(f.status, "TMU lane=%u %s", lane, f.message);
             }
@@ -195,7 +273,12 @@ void commit(const Program &p, Wave &w, AddressSpace &memory, const Slot &s, cons
     w.update(s.flags, out);
     if (s.op == Op::multop) { w.rtop = out.values; return; }
     if (s.op == Op::umul24) w.rtop.fill(0);
-    if (s.op == Op::nop || s.op == Op::tmuwt) return;
+    if (s.op == Op::nop) return;
+    if (s.op == Op::tmuwt) {
+        w.drain(memory);
+        w.report(GEMU_TMU_WAIT, UINT32_MAX, 0, 0);
+        return;
+    }
     if (!s.magic) {
         for (unsigned lane = 0; lane < 16; ++lane)
             if (out.mask & (1u << lane)) w.rf[s.dest][lane] = out.values[lane];
@@ -203,12 +286,20 @@ void commit(const Program &p, Wave &w, AddressSpace &memory, const Slot &s, cons
     }
     switch (static_cast<Target>(s.dest)) {
     case Target::discard: break;
+    case Target::syncb:
+        if (!w.switch_delay || w.syncing || w.ending || w.delay || w.last_switch)
+            reject("BARRIERID requires a unique non-terminal THRSW or its delay slot");
+        if (!w.data.empty() || !w.reads.empty()) reject("outstanding TMU data at barrier");
+        w.drain(memory);
+        w.syncing = true;
+        w.barrier_pc = w.pc;
+        break;
     case Target::unifa:
-        if (out.mask != full) reject("conditional UNIFA");
+        if (out.mask != w.active) reject("conditional UNIFA");
         w.unifa = out.values[0];
         break;
     case Target::tmud:
-        if (out.mask != full || w.data.size() >= 4) reject("conditional or overflowing TMUD");
+        if (out.mask != w.active || w.data.size() >= 4) reject("conditional or overflowing TMUD");
         w.data.push_back(out.values);
         break;
     case Target::tmua: tmu(w, memory, out, UINT32_MAX); break;
@@ -230,6 +321,7 @@ void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i
     if (i.ldunif) scalar = w.pop(p);
     if (i.ldunifa) {
         if (w.unifa > UINT32_MAX) reject("UNIFA address overflow");
+        w.drain(memory);
         scalar = memory.load(w.unifa, 0);
         w.report(GEMU_LOAD, UINT32_MAX, uint32_t(w.unifa), scalar);
         w.unifa += 4;
@@ -240,87 +332,149 @@ void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i
     if (i.ldtmu) w.rf[i.signal_dest] = response;
 }
 
-void run_wave(const Program &p, std::span<const Instruction> code, AddressSpace &memory,
-              uint32_t group, uint32_t first, uint64_t limit, Result &result,
-              Observer observer, std::ostream *trace) {
-    Wave w;
-    w.observer = observer;
-    w.event.group = group;
-    w.event.wave = first / 16;
-    // V3D 7.1 compute payload, one-dimensional workgroups.
-    const auto shift = 32 - std::bit_width(std::max(64u, p.local_size) - 1);
-    w.rf[3].fill(group);
-    for (uint32_t lane = 0; lane < 16; ++lane) w.rf[2][lane] = (first + lane) << shift;
-
-    size_t pc = 0, target = 0;
-    unsigned delay = 0, ending = 0;
-    bool last_switch = false;
-    unsigned switch_delay = 0;
-    while (true) {
-        auto fault = [&](const std::string &reason, gemu_status status = GEMU_INVALID_INSTRUCTION) {
-            const auto detail = "group=" + std::to_string(group) + " wave=" + std::to_string(first / 16) +
-                   " " + location(pc, p.code[pc]) + ": " + reason;
-            fail(status, "%s", detail.c_str());
-        };
-        if (result.steps == limit) fault("step limit reached", GEMU_STEP_LIMIT);
-        const auto &i = code[pc];
-        w.event.pc = uint32_t(pc);
-        w.event.instruction = p.code[pc];
-        w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, 0);
-        if (trace)
-            *trace << "group=" << group << " wave=" << first / 16 << " u=" << w.uniform
-                   << " A=0x" << std::hex << w.a << std::dec << ' ' << location(pc, p.code[pc])
-                   << " " << describe(i) << '\n';
-        try {
-            if (i.branch) {
-                if (delay || ending || switch_delay) reject("branch in delay slot");
-                bool taken = w.taken(i.condition);
-                auto dest = int64_t(pc) + 4 + (taken ? i.offset / 8 : 0);
-                if (dest < 0 || uint64_t(dest) >= code.size()) reject("branch target out of range");
-                target = size_t(dest);
-                if (i.uniform_branch) {
-                    const int32_t bytes = signed_word(w.pop(p));
-                    if (taken) {
-                        const auto index = int64_t(w.uniform) + bytes / 4;
-                        if (bytes % 4 || index < 0 || uint64_t(index) > p.uniforms.size())
-                            reject("invalid relative uniform target");
-                        w.uniform = size_t(index);
-                    }
+void step(const Program &p, std::span<const Instruction> code, AddressSpace &memory,
+          Wave &w, uint64_t limit, Result &result) {
+    auto fault = [&](const std::string &reason, gemu_status status = GEMU_INVALID_INSTRUCTION) {
+        const auto detail = "group=" + std::to_string(w.event.group) + " wave=" + std::to_string(w.event.wave) +
+               " " + location(w.pc, p.code[w.pc]) + ": " + reason;
+        fail(status, "%s", detail.c_str());
+    };
+    if (result.steps == limit) fault("step limit reached", GEMU_STEP_LIMIT);
+    const auto &i = code[w.pc];
+    w.event.pc = uint32_t(w.pc);
+    w.event.instruction = p.code[w.pc];
+    w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, 0);
+    if (w.trace)
+        *w.trace << "group=" << w.event.group << " wave=" << w.event.wave << " u=" << w.uniform
+                 << " A=0x" << std::hex << w.a << std::dec << ' ' << location(w.pc, p.code[w.pc])
+                 << " " << describe(i) << '\n';
+    try {
+        // TSY blocks at the associated switch boundary. The remaining
+        // delay slots in the supported sequence can only do ALU work.
+        if (w.syncing && (i.ldtmu || i.ldunifa || i.thrsw ||
+            (i.add.magic && i.add.dest != 6) || (i.mul.magic && i.mul.dest != 6)))
+            reject("peripheral operation in barrier delay slot");
+        if (i.branch) {
+            if (w.delay || w.ending || w.switch_delay) reject("branch in delay slot");
+            bool taken = w.taken(i.condition);
+            auto dest = int64_t(w.pc) + 4 + (taken ? i.offset / 8 : 0);
+            if (dest < 0 || uint64_t(dest) >= code.size()) reject("branch target out of range");
+            w.target = size_t(dest);
+            if (i.uniform_branch) {
+                const int32_t bytes = signed_word(w.pop(p));
+                if (taken) {
+                    const auto index = int64_t(w.uniform) + bytes / 4;
+                    if (bytes % 4 || index < 0 || uint64_t(index) > p.uniforms.size())
+                        reject("invalid relative uniform target");
+                    w.uniform = size_t(index);
                 }
-                delay = 4; // this instruction and three delay slots
-            } else {
-                if (delay && (i.ldunif || i.ldunifa ||
-                    (i.add.magic && (i.add.dest == 9 || i.add.dest == 13)) ||
-                    (i.mul.magic && (i.mul.dest == 9 || i.mul.dest == 13))))
-                    reject("uniform operation in branch delay slot");
-                if (i.thrsw) {
-                    if (ending || delay) reject("THRSW in end or branch delay slot");
-                    if (switch_delay == 1 || (switch_delay && last_switch))
-                        reject("illegal consecutive THRSW sequence");
-                    if (p.single_segment || last_switch) {
-                        ending = 3;
-                    } else if (switch_delay == 2) {
-                        last_switch = true;
-                    } else switch_delay = 3;
-                }
-                issue(p, w, memory, i);
             }
-        } catch (const Fault &f) {
-            fault(f.message, f.status);
-        } catch (const std::runtime_error &e) {
-            fault(e.what());
+            w.delay = 4; // this instruction and three delay slots
+        } else {
+            if (w.delay && (i.ldunif || i.ldunifa ||
+                (i.add.magic && (i.add.dest == 9 || i.add.dest == 13)) ||
+                (i.mul.magic && (i.mul.dest == 9 || i.mul.dest == 13))))
+                reject("uniform operation in branch delay slot");
+            if (i.thrsw) {
+                if (w.ending || w.delay) reject("THRSW in end or branch delay slot");
+                if (w.switch_delay == 1 || (w.switch_delay && w.last_switch))
+                    reject("illegal consecutive THRSW sequence");
+                if (p.single_segment || w.last_switch) {
+                    w.ending = 3;
+                } else if (w.switch_delay == 2) {
+                    w.last_switch = true;
+                } else w.switch_delay = 3;
+            }
+            issue(p, w, memory, i);
         }
-        if (switch_delay && --switch_delay == 0) w.rtop.fill(0);
-        ++result.steps;
-        if (ending && --ending == 0) {
-            if (!w.data.empty() || !w.reads.empty()) fault("unconsumed TMU data at thread end");
-            result.last_rf = w.rf;
-            ++result.waves;
-            return;
+    } catch (const Fault &f) {
+        fault(f.message, f.status);
+    } catch (const std::runtime_error &e) {
+        fault(e.what());
+    }
+    if (w.switch_delay && --w.switch_delay == 0) w.rtop.fill(0);
+    ++result.steps;
+    if (w.ending && --w.ending == 0) {
+        if (!w.data.empty() || !w.reads.empty()) fault("unconsumed TMU data at thread end");
+        w.drain(memory);
+        w.done = true;
+        result.last_rf = w.rf;
+        ++result.waves;
+        return;
+    }
+    const auto next = w.delay && --w.delay == 0 ? w.target : w.pc + 1;
+    if (next >= code.size()) fault("missing thread end or delay slot");
+    w.pc = next;
+    if (w.waiting()) {
+        w.event.pc = uint32_t(w.barrier_pc);
+        w.event.instruction = p.code[w.barrier_pc];
+        w.report(GEMU_BARRIER_WAIT, UINT32_MAX, 0, w.round);
+    }
+}
+
+void run_group(const Program &p, std::span<const Instruction> code, AddressSpace &memory,
+               uint32_t group, uint64_t limit, Result &result, Observer observer, std::ostream *trace) {
+    const uint32_t x = group % p.groups, y = group / p.groups % p.groups_y;
+    const uint32_t z = group / p.groups / p.groups_y;
+    const auto shift = 32 - std::bit_width(std::max(64u, p.local_size) - 1);
+    const auto count = (p.local_size + 15) / 16;
+    std::vector<Wave> waves(count);
+    for (uint32_t index = 0; index < count; ++index) {
+        auto &w = waves[index];
+        w.observer = observer;
+        w.trace = trace;
+        w.event.group = group;
+        w.event.wave = index;
+        const auto first = index * 16;
+        w.active = (1u << std::min(16u, p.local_size - first)) - 1;
+        w.rf[3].fill(x | (y << 16));
+        // One resident group uses shared slot zero. The compiled kernel
+        // converts LocalInvocationIndex to x/y/z in X-major order.
+        for (uint32_t l = 0; l < 16; ++l) w.rf[2][l] = ((first + l) << shift) | z;
+    }
+
+    // A quantum is a deterministic ordering choice, not a hardware cycle.
+    const unsigned quantum = p.reverse ? 64u : 8u;
+    try {
+        for (;;) {
+            bool progress = false;
+            unsigned done = 0, waiting = 0;
+            Wave *first_waiter = nullptr;
+            for (unsigned j = 0; j < count; ++j) {
+                auto &w = waves[p.reverse ? count - 1 - j : j];
+                for (unsigned k = 0; k < quantum && !w.done && !w.waiting(); ++k) {
+                    step(p, code, memory, w, limit, result);
+                    progress = true;
+                }
+                if (w.done) ++done;
+                if (w.waiting()) {
+                    ++waiting;
+                    if (!first_waiter) first_waiter = &w;
+                    if (w.barrier_pc != first_waiter->barrier_pc)
+                        fail(GEMU_INVALID_INSTRUCTION,
+                             "group=%u wave=%u pc=%zu barrier round=%u differs from wave=%u pc=%zu",
+                             group, w.event.wave, w.barrier_pc, w.round,
+                             first_waiter->event.wave, first_waiter->barrier_pc);
+                }
+            }
+            if (done == count) return;
+            if (waiting == count) {
+                for (auto &w : waves) {
+                    w.report(GEMU_BARRIER_RELEASE, UINT32_MAX, 0, w.round);
+                    ++w.round;
+                    w.syncing = false;
+                }
+            } else if (first_waiter && (!progress || done)) {
+                const auto &w = *first_waiter;
+                fail(GEMU_INVALID_INSTRUCTION,
+                     "group=%u wave=%u pc=%zu barrier round=%u no progress: waiting=%u/%u ended=%u",
+                     group, w.event.wave, w.barrier_pc, w.round, waiting, count, done);
+            }
         }
-        const auto next = delay && --delay == 0 ? target : pc + 1;
-        if (next >= code.size()) fault("missing thread end or delay slot");
-        pc = next;
+    } catch (...) {
+        // Preserve the P1 partial-progress contract on late faults.
+        for (auto &w : waves) w.drain(memory);
+        throw;
     }
 }
 
@@ -329,15 +483,25 @@ void run_wave(const Program &p, std::span<const Instruction> code, AddressSpace 
 void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &result,
              Observer observer, std::ostream *trace) {
     if (p.code.empty() || p.code.size() > 65536 || !p.groups || p.groups > 65535 ||
-        !p.local_size || p.local_size % 16 || p.local_size > 256 || !limit)
+        !p.groups_y || p.groups_y > 65535 || !p.groups_z || p.groups_z > 65535 ||
+        !p.local_size || p.local_size > 256 || !limit ||
+        uint64_t(p.groups) * p.groups_y * p.groups_z * ((p.local_size + 15) / 16) > UINT32_MAX)
         reject("invalid V3D code length, dispatch shape or step budget");
     std::vector<Instruction> code;
     code.reserve(p.code.size());
     for (auto word : p.code) code.push_back(decode(word, code.size()));
 
-    for (uint32_t g = 0; g < p.groups; ++g)
-        for (uint32_t first = 0; first < p.local_size; first += 16)
-            run_wave(p, code, memory, g, first, limit, result, observer, trace);
+    if (bool(p.shared_base) != bool(p.shared_bytes) || (p.shared_base | p.shared_bytes) % 4 ||
+        p.shared_bytes > 65536 || uint64_t(p.shared_base) + p.shared_bytes > (1ull << 32))
+        reject("invalid workgroup shared memory window");
+    std::vector<uint32_t> shared(p.shared_bytes / 4);
+    if (!shared.empty()) memory.map(p.shared_base, shared.data(), p.shared_bytes);
+    const auto total = p.groups * p.groups_y * p.groups_z;
+    for (uint32_t g = 0; g < total; ++g) {
+        std::fill(shared.begin(), shared.end(), 0);
+        run_group(p, code, memory, p.reverse ? total - 1 - g : g, limit, result, observer, trace);
+    }
+    if (!shared.empty()) memory.release(p.shared_base);
 }
 
 Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, std::ostream *trace) {

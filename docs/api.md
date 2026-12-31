@@ -49,6 +49,7 @@ Check each `gemu_status` against `GEMU_OK`. Read or copy `gemu_last_error()` imm
 | `extract(image, entry)` | Validate KFAT/KVD7 bytes and return the selected code words. No argument binding or instruction decoding. |
 | `disassemble(word, pc)` | Decode one word to text. Supply a zero-based instruction index for diagnostics. |
 | `bind(image, entry, args, invocations)` | Return a `Program` owning code, uniforms and dispatch shape. Supply one `uint32_t` per source parameter in order. Pointers are 32-bit GPU byte addresses (IOVAs). Scalars are bit patterns. `invocations` sizes the launch independently of the kernel's `n` argument. |
+| `bind_nd(image, entry, args, {x,y,z})` | Invocation counts round up per axis to the compiled local shape. `bind` uses `{invocations,1,1}`. |
 | `run(program, buffers, max_steps, trace)` | Map storage for this call, execute synchronously and return `Result`. The default budget is 10,000,000. Zero is invalid. Pass an `std::ostream*` for pre-instruction tracing. |
 
 For raw code, fill `Program::code` and `uniforms` directly. Defaults are one group, 16 local invocations and a multi-segment end sequence. Use `single_segment = true` only for programs that end at the first THRSW plus two delay slots.
@@ -60,3 +61,5 @@ Image, decoding and execution faults throw `std::runtime_error`. Prior stores su
 ## V3D device and capture
 
 [device.h](../include/gemu/device.h) provides the C11 queue, BO and fence API. [trace.hpp](../include/gemu/trace.hpp) parses a dispatch separately from its expected outputs. The [P2 guide](v3d-p2.md) covers lifetime, errors and examples.
+
+`Program::groups`, `groups_y` and `groups_z` count groups per axis. `local_size` counts all invocations per group. `gemu_submit_csd_ex` copies optional `gemu_csd_options` alongside the CSD. It accepts `shared_base`, `shared_bytes` and `reverse` like `Program`. Zero selects the defaults. `Dispatch::options` holds host-only replay overrides. C layouts are unchanged. Rebuild C++ callers with the static library. See [P2.3](v3d-p23.md).

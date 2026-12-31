@@ -2,13 +2,14 @@
 
 [English](README.md) · 简体中文 · [文档索引](docs/README.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [GitHub](https://github.com/yorkiemakoto/gemu)
 
-GEMU 在 CPU 上执行一维 SIMD16 计算程序。无需 GPU，就能用独立的 CPU 参考结果校验小型内核、检查 QPU 指令并复现访存错误。
+GEMU 在 CPU 上执行 SIMD16 计算程序。无需 GPU，就能用独立的 CPU 参考结果校验小型内核、检查 QPU 指令并复现访存错误。
 
 | 后端 | 输入 | 接口 |
 | --- | --- | --- |
 | [GPUEMU-V1（P0）](docs/isa.zh-CN.md) | 实验指令集，每条 64 位，以十六进制文本表示，支持 32 位无符号整数运算 | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
 | [V3D 7.1（P1）](docs/v3d-p1.zh-CN.md) | 原生 QPU 整数和 FP32 指令子集，支持原始指令流及 kudacc 的 KFAT/KVD7 镜像 | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
 | [V3D 7.1（P2.1 / P2.2）](docs/v3d-p2.zh-CN.md) | 有序 CSD 队列、BO 与 Fence、EwokOS 板端捕获 | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
+| [V3D 7.1（P2.3）](docs/v3d-p23.zh-CN.md) | 多波工作组、屏障、整数原子操作与三维派发 | `gemu diff examples/p23/exchange.gemutrace` |
 
 ## 构建与测试
 
@@ -51,6 +52,6 @@ PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.93
 
 ## 适用范围
 
-P0 与 P1 同步执行。P2.1 可排队，由等待 Fence 的调用驱动执行。P1 不支持屏障、原子操作和共享内存。GEMU 不模拟渲染、驱动、MMIO 或硬件时序，不能用步数预测 GPU 性能。[Pi 5 实测](docs/v3d-p2.zh-CN.md)覆盖一份 `pair_add` 机器码的 1003 个输入及尾部保护区。
+P0 与 P1 同步执行。P2 设备队列由等待 Fence 的调用驱动。见 [Pi 5 加法记录](docs/v3d-p2.zh-CN.md)与[跨波、原子和三维派发对拍](docs/v3d-p23.zh-CN.md)。组内共享窗口仅在主机验证。GEMU 不模拟渲染、驱动、MMIO 或硬件时序，步数无法预测 GPU 性能。
 
 [执行模型](docs/architecture.zh-CN.md) · [库调用示例](docs/api.zh-CN.md) · [跟踪与排错](docs/debugging.zh-CN.md)

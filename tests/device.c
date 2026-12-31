@@ -99,6 +99,9 @@ int main(int argc, char **argv) {
     job.cfg[4] = 2;
     REQUIRE(!expect_failure(ctx, job, GEMU_INVALID_ARGUMENT, "batch"));
     job.cfg[4] = 1;
+    job.cfg[2] = 65537;
+    REQUIRE(!expect_failure(ctx, job, GEMU_INVALID_ARGUMENT, "offsets"));
+    job.cfg[2] = 65536;
     job.cfg[5] = 0x2005;
     REQUIRE(!expect_failure(ctx, job, GEMU_MEMORY_FAULT, "permission"));
     job.cfg[5] = 0x100d;
@@ -116,6 +119,23 @@ int main(int argc, char **argv) {
     OK(gemu_bo_map(ctx, output, &p));
     REQUIRE(((uint32_t *)p)[15] == 15);
     OK(gemu_bo_unmap(ctx, output));
+    /* Local size 15 with one inactive lane. A copied private window
+       shadows no BO and supports every workgroup of a 2D CSD job. */
+    OK(gemu_bo_map(ctx, replacement, &p));
+    ((uint32_t *)p)[0] = 0x4000;
+    OK(gemu_bo_unmap(ctx, replacement));
+    job.cfg[1] = 2u<<16;
+    job.cfg[3] = 0x10f;
+    job.cfg[4] = 2;
+    gemu_csd_options opts = {0x4000, 60, 1};
+    OK(gemu_submit_csd_ex(ctx, &job, &opts, &a));
+    opts.shared_bytes = 56;
+    OK(gemu_fence_wait(ctx, a));
+    OK(gemu_fence_query(ctx, a, &info));
+    REQUIRE(info.waves == 2);
+    OK(gemu_submit_csd_ex(ctx, &job, &opts, &b));
+    REQUIRE(gemu_fence_wait(ctx, b) == GEMU_MEMORY_FAULT);
+    REQUIRE(strstr(gemu_last_error(), "group=1 wave=0") && strstr(gemu_last_error(), "lane=14"));
     OK(gemu_submit_csd(ctx, &job, &a));
     gemu_v3d_destroy(ctx); /* cancellation with pending pins */
     gemu_v3d_destroy(other);

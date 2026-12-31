@@ -16,6 +16,7 @@ public:
     void upload(gpuemu_addr dst, const void *src, size_t bytes);
     void download(void *dst, gpuemu_addr src, size_t bytes);
     uint32_t load(gpuemu_addr base, uint32_t index);
+    void check_store(gpuemu_addr base, uint32_t index);
     void store(gpuemu_addr base, uint32_t index, uint32_t value);
 
 private:

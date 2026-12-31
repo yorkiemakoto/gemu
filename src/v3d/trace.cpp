@@ -83,7 +83,8 @@ Capture parse_trace(std::span<const uint8_t> bytes) {
     const auto source = r.word();
     if (source != 1 && source != 2) reject("unknown capture layer");
     const auto groups = r.word(), y = r.word(), z = r.word(), local = r.word();
-    if (!groups || groups > 65535 || y != 1 || z != 1 || !local || local % 16 || local > 256)
+    if (!groups || groups > 65535 || !y || y > 65535 || !z || z > 65535 ||
+        !local || local % 16 || local > 256 || uint64_t(groups) * y * z * (local / 16) > UINT32_MAX)
         reject("unsupported gemutrace workgroup shape");
     const auto name_size = r.word(), image_size = r.word(), count = r.word();
     const auto bos = r.word(), bindings = r.word();
@@ -119,16 +120,17 @@ Capture parse_trace(std::span<const uint8_t> bytes) {
     if (submit || finish)
         reject("capture failed: dispatch=" + std::to_string(int32_t(submit)) +
                " finish=" + std::to_string(int32_t(finish)));
-    auto stage = bind_cl(image, d.entry, params, ssbo, groups, local);
+    auto stage = bind_cl(image, d.entry, params, ssbo, {groups, y, z}, local);
     d.code = std::move(stage.program.code);
     d.uniforms = std::move(stage.program.uniforms);
     auto &csd = d.csd;
     csd.code_bytes = uint32_t(d.code.size() * 8);
     csd.uniform_bytes = uint32_t(d.uniforms.size() * 4);
     csd.cfg[0] = groups << 16;
-    csd.cfg[1] = csd.cfg[2] = 1u << 16;
+    csd.cfg[1] = y << 16;
+    csd.cfg[2] = z << 16;
     csd.cfg[3] = ((local / 16 - 1) << 12) | 0x100 | (local & 255);
-    csd.cfg[4] = groups * (local / 16);
+    csd.cfg[4] = groups * y * z * (local / 16);
     csd.cfg[5] = allocator.reserve(csd.code_bytes) | 4u |
                  (stage.program.single_segment ? 2u : 0u) | unsigned(stage.four_threads);
     csd.cfg[6] = allocator.reserve(std::max(4u, csd.uniform_bytes));
@@ -168,7 +170,7 @@ Replay replay(const Dispatch &d) {
     upload(d.csd.cfg[5] & ~7u, GEMU_EXEC, d.code.data(), d.code.size() * 8);
     upload(d.csd.cfg[6], GEMU_READ, d.uniforms.data(), d.uniforms.size() * 4);
     gemu_fence fence;
-    check(gemu_submit_csd(raw, &d.csd, &fence));
+    check(gemu_submit_csd_ex(raw, &d.csd, &d.options, &fence));
     check(gemu_fence_wait(raw, fence));
     check(gemu_fence_query(raw, fence, &out.fence));
     for (size_t i = 0; i < writable.size(); ++i) {

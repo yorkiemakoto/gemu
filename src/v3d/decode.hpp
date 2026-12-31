@@ -7,12 +7,12 @@ namespace gpuemu::v3d {
 
 enum class Op {
     nop, mov, add, sub, min, max, umin, umax, shl, shr, asr, ror,
-    bit_and, bit_or, bit_xor, bit_not, neg, clz, eidx, tmuwt,
+    bit_and, bit_or, bit_xor, bit_not, neg, clz, eidx, barrierid, tmuwt,
     fadd, faddnf, fsub, fmin, fmax, fcmp, fmul, recip, rsqrt, exp, log,
     multop, umul24, smul24, itof, utof, ftoiz, ftouz
 };
 
-enum class Target : uint8_t { discard = 6, unifa = 9, tmud = 11, tmua = 12, tmuau = 13 };
+enum class Target : uint8_t { discard = 6, unifa = 9, tmud = 11, tmua = 12, tmuau = 13, syncb = 18 };
 
 struct Source {
     uint32_t value = 0;

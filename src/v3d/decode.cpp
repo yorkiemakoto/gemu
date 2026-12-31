@@ -72,6 +72,7 @@ Op decode_add(Slot &s, unsigned code) {
     case 187:
         if (b == 0) return Op::nop;
         if (b == 2) return Op::eidx;
+        if (b == 14) return Op::barrierid;
         if (b == 15) return Op::tmuwt;
         break;
     case 188:
@@ -113,7 +114,7 @@ Op decode_mul(Slot &s, unsigned code) {
 
 unsigned sources(Op op) {
     switch (op) {
-    case Op::nop: case Op::eidx: case Op::tmuwt: return 0;
+    case Op::nop: case Op::eidx: case Op::barrierid: case Op::tmuwt: return 0;
     case Op::mov: case Op::neg: case Op::clz: case Op::bit_not:
     case Op::itof: case Op::utof: case Op::ftoiz: case Op::ftouz:
     case Op::recip: case Op::rsqrt: case Op::exp: case Op::log: return 1;
@@ -129,6 +130,7 @@ std::string destination(const Slot &s) {
     case Target::tmud: return "tmud";
     case Target::tmua: return "tmua";
     case Target::tmuau: return "tmuau";
+    case Target::syncb: return "syncb";
     }
     reject("unsupported magic destination " + std::to_string(s.dest));
 }
@@ -139,6 +141,9 @@ void validate(Slot &s) {
     if (s.x.immediate) s.x.value = small(s.x.value);
     if (s.y.immediate) s.y.value = small(s.y.value);
     if (s.magic) (void)destination(s);
+    const bool sync = s.magic && s.dest == unsigned(Target::syncb);
+    if (sync != (s.op == Op::barrierid) || (sync && (s.flags || s.predicate)))
+        reject("expected unconditional BARRIERID to SYNCB");
     if ((s.op == Op::nop || s.op == Op::multop || s.op == Op::tmuwt) &&
         s.magic && s.dest != 6)
         reject("unexpected magic write on destinationless operation");
@@ -224,7 +229,7 @@ Instruction unpack(uint64_t word) {
 std::string describe_slot(const Slot &s) {
     static constexpr const char *ops[] = {
         "nop","mov","add","sub","min","max","umin","umax","shl","shr","asr","ror",
-        "and","or","xor","not","neg","clz","eidx","tmuwt",
+        "and","or","xor","not","neg","clz","eidx","barrierid","tmuwt",
         "fadd","faddnf","fsub","fmin","fmax","fcmp","fmul","recip","rsqrt","exp","log",
         "multop","umul24","smul24","itof","utof","ftoiz","ftouz"
     };
