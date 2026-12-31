@@ -4,6 +4,8 @@
 
 The timing model estimates the cost of each dispatch in integer cycles. **The parameters are uncalibrated.** Use the model to study locality, contention and dependencies under explicit assumptions. The ordinary functional path stays enabled by default. In timed MMIO mode, virtual time controls when DMA writes can drain and when the device can signal completion.
 
+For an estimate that includes IPC and waiting, see the [Pi 5 synchronous call calibration](v3d-p41.md). It leaves these cycle counts and device deadlines unchanged.
+
 ## Try a cold and a warm run
 
 Use the [default build](../README.md#quickstart) from the repository root and new report paths. Only the short JSON reader below needs Python 3.

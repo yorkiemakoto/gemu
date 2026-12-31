@@ -6,3 +6,10 @@ examples/v3d/*.v3d binary
 
 examples/p23/*.g2d binary
 examples/p25/*/*.bin.gz binary
+examples/p41/data/*.v3d binary
+examples/p41/data/*.zlib binary
+examples/p41/data/*.csv text eol=lf
+examples/p41/data/*.json text eol=lf
+examples/p41/data/interval/*.zlib binary
+examples/p41/data/interval/*.json text eol=lf
+examples/p41/*.sync text eol=lf

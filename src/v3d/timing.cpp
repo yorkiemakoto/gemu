@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <charconv>
+#include <istream>
 
 namespace {
 const char *invalid(const gemu_timing_config &c) {
@@ -52,6 +54,64 @@ extern "C" gemu_status gemu_timing_validate(const gemu_timing_config *config) {
 }
 
 namespace gpuemu::v3d {
+
+namespace {
+void validate(const SyncCalibration &c) {
+    if (c.train_sha256.size() != 64 || c.train_sha256.find_first_not_of("0123456789abcdef") != std::string::npos ||
+        !std::has_single_bit(c.cap) || c.cap > 32 || c.dependency > 1 ||
+        c.reference_ns > 1000000 || c.fixed_ns > 1000000 ||
+        std::max({c.compute_ps, c.memory_ps, c.transaction_ps, c.byte_ps, c.reference_ps}) > 100000 ||
+        (c.memory_ps && (c.transaction_ps || c.byte_ps)) ||
+        !(c.reference_ns || c.reference_ps) ||
+        !(c.fixed_ns || c.compute_ps || c.memory_ps || c.transaction_ps || c.byte_ps))
+        reject("invalid sync calibration values");
+}
+} // namespace
+
+SyncCalibration SyncCalibration::load(std::istream &input) {
+    // Strict versioned lines in canonical order. Reject partial reads, unknown
+    // or repeated fields, excessive lengths, embedded NULs and trailing bytes.
+    char buffer[96];
+    auto line = [&](std::string_view prefix) {
+        if (!input.getline(buffer, sizeof buffer) || input.eof()) reject("invalid sync calibration line");
+        std::string_view value(buffer, size_t(input.gcount()) - 1);
+        if (value.ends_with('\r')) value.remove_suffix(1);
+        if (!value.starts_with(prefix)) reject("expected sync field " + std::string(prefix));
+        return value.substr(prefix.size());
+    };
+    auto number = [&](std::string_view key) {
+        auto value = line(key);
+        uint32_t n = 0;
+        const auto end = value.data() + value.size();
+        auto result = std::from_chars(value.data(), end, n);
+        if (result.ec != std::errc{} || result.ptr != end) reject("invalid sync calibration integer");
+        return n;
+    };
+    if (!line("gemu-p41-sync-v1").empty()) reject("unknown sync calibration version");
+    SyncCalibration c{std::string(line("train_sha256=")), number("reference_ns="),
+        number("reference_ps="), number("fixed_ns="), number("cap="), number("dependency="),
+        number("compute_ps="), number("memory_ps="), number("transaction_ps="), number("byte_ps=")};
+    if (input.peek() != std::istream::traits_type::eof() || input.bad())
+        reject("invalid sync calibration end");
+    validate(c);
+    return c;
+}
+
+SyncEstimate SyncCalibration::estimate(const gemu_timing_stats &s, uint32_t waves) const {
+    validate(*this);
+    if (!waves || !s.issue_cycles) reject("expected completed timing sample");
+    const auto scale = 1e6 * std::min(waves, cap);
+    const double compute = double(s.issue_cycles) + double(s.stall_pipeline) +
+        double(s.stall_barrier) + double(s.stall_drain) + dependency * double(s.stall_dependency);
+    SyncEstimate e{};
+    e.reference_us = reference_ns / 1000.0 + reference_ps * double(s.cycles) / 1e6;
+    e.fixed_us = fixed_ns / 1000.0;
+    e.compute_us = compute_ps * compute / scale;
+    e.memory_us = (memory_ps * double(s.stall_memory) + transaction_ps * double(s.transactions)) / scale;
+    e.transfer_us = byte_ps * (double(s.dram_read_bytes) + double(s.dram_write_bytes)) / 1e6;
+    e.total_us = e.fixed_us + e.compute_us + e.memory_us + e.transfer_us;
+    return e;
+}
 
 Timing::Timing(const gemu_timing_config &config) : model(std::make_unique<Timeline>(config)) {}
 Timing::~Timing() = default;

@@ -49,6 +49,7 @@ constexpr char usage[] =
     "  --events PATH   Stream memory operations to a new CSV file.\n"
     "  --timing PATH   Write uncalibrated cycle estimates to a new JSONL file.\n"
     "  --timing-set KEY=N  Set a timing.h field (decimal, repeatable).\n"
+    "  --timing-sync FILE  Add Pi 5 synchronous call estimates (default P4, forward).\n"
     "  --timing-repeat N   Run each job 1..1000 times with fresh input bytes.";
 
 [[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }

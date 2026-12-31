@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdio>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -203,6 +204,26 @@ void sessions() {
     CHECK(model.run(p, high).last_rf[12][0] == words.front());
     CHECK(model.stats().transactions == 1);
 }
+
+void synchronous() {
+    // 10 issues + 2 dependencies + 100 exposed memory cycles, one DRAM line.
+    auto p = program({eidx, shift, address, response}, {0x4000});
+    std::istringstream input("gemu-p41-sync-v1\ntrain_sha256=" + std::string(64, 'a') +
+        "\nreference_ns=40000\nreference_ps=500\nfixed_ns=50000\ncap=4\ndependency=1\n"
+        "compute_ps=2000\nmemory_ps=0\ntransaction_ps=3000\nbyte_ps=125\n");
+    auto calibration = SyncCalibration::load(input);
+    Timing timing;
+    const auto result = timing.run(p, memory);
+    auto estimate = calibration.estimate(timing.stats(), result.waves);
+    CHECK(estimate.reference_us == 40.056 && estimate.fixed_us == 50);
+    CHECK(estimate.compute_us == 0.024 && estimate.memory_us == 0.003 && estimate.transfer_us == 0.008);
+    CHECK(estimate.total_us > 50.034999 && estimate.total_us < 50.035001);
+    CHECK(timing.stats().cycles == 112);
+    timing.reset();
+    bool failed = false;
+    try { calibration.estimate(timing.stats(), 1); } catch (const std::runtime_error &) { failed = true; }
+    CHECK(failed);
+}
 } // namespace
 
 int main() {
@@ -210,5 +231,6 @@ int main() {
     replacement();
     pipeline();
     sessions();
+    synchronous();
     std::puts("PASS V3D timing hand calculations, cache, bandwidth, dependencies and reset");
 }

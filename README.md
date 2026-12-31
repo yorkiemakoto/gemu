@@ -72,7 +72,7 @@ Index 997 is lane 5 in the banner. Wave 62 is wave 6 of group 7 because each gro
 
 ## Scope
 
-GEMU supports a [subset of V3D 7.1 compute](docs/v3d-p1.md#support-matrix) and a separate [experimental integer ISA](docs/isa.md). Rendering and full GPU emulation are outside its scope. Profiles count logical operations. The optional timing model is uncalibrated and does not predict exact hardware cycles. Historical Pi call times include IPC and waiting.
+GEMU supports a [subset of V3D 7.1 compute](docs/v3d-p1.md#support-matrix) and a separate [experimental integer ISA](docs/isa.md). Rendering and full GPU emulation are outside its scope. Profiles count logical operations. P4 cycles remain uncalibrated. The optional [Pi 5 call estimate](docs/v3d-p41.md) includes IPC and waiting.
 
 ## Test and contribute
 

@@ -168,6 +168,8 @@ if(Python3_Interpreter_FOUND)
              "${CMAKE_CURRENT_SOURCE_DIR}/profile.py" "$<TARGET_FILE:gemu>")
     add_test(NAME cli.timing COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/timing.py" "$<TARGET_FILE:gemu>")
+    add_test(NAME cli.timing_sync COMMAND "${Python3_EXECUTABLE}" -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/sync.py" "$<TARGET_FILE:gemu>")
     add_test(NAME cli.batch_policy COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/batch.py")
     add_test(NAME cli.pi_reference COMMAND "${Python3_EXECUTABLE}"

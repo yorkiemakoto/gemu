@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -33,6 +34,10 @@ void cache(std::ostream &out, const gemu_cache_stats &c) {
 } // namespace
 
 bool TimingOptions::parse(std::string_view flag, const char *value) {
+    if (flag == "--timing-sync" && !sync_path) {
+        sync_path = value;
+        return true;
+    }
     if (flag == "--timing" && !path) {
         path = value;
         return true;
@@ -65,6 +70,14 @@ bool TimingOptions::parse(std::string_view flag, const char *value) {
 TimingReport::TimingReport(const TimingOptions &opts) : options(opts) {
     if (!opts.requested()) return;
     if (!opts.path) throw std::runtime_error("timing options require --timing NEW_JSONL");
+    if (opts.sync_path) {
+        for (auto key : opts.keys)
+            if (key != "--timing-repeat" && key != "keep_cache")
+                throw std::runtime_error("--timing-sync requires default P4 settings except keep_cache");
+        std::ifstream input(opts.sync_path);
+        if (!input) throw std::runtime_error("cannot open sync calibration");
+        calibration = qpu::SyncCalibration::load(input);
+    }
     timing = std::make_unique<qpu::Timing>(opts.config);
     file.reset(std::fopen(opts.path, "wx"));
     if (!file) throw std::runtime_error("cannot create timing output: " + std::string(opts.path));
@@ -128,6 +141,18 @@ void TimingReport::write(std::string_view entry, bool reverse, unsigned repetiti
     cache(out, s.l1);
     out << ",\"l2\":";
     cache(out, s.l2);
+    if (calibration) {
+        const auto &p = *calibration;
+        const auto e = p.estimate(s, waves);
+        out << ",\"sync\":{\"model\":\"gemu-p41-sync-v1\",\"train_sha256\":\"" << p.train_sha256
+            << "\",\"reference_ns\":" << p.reference_ns << ",\"reference_ps\":" << p.reference_ps
+            << ",\"fixed_ns\":" << p.fixed_ns << ",\"cap\":" << p.cap << ",\"dependency\":" << p.dependency
+            << ",\"compute_ps\":" << p.compute_ps << ",\"memory_ps\":" << p.memory_ps
+            << ",\"transaction_ps\":" << p.transaction_ps << ",\"byte_ps\":" << p.byte_ps
+            << ",\"reference_us\":" << e.reference_us << ",\"fixed_us\":" << e.fixed_us
+            << ",\"compute_us\":" << e.compute_us << ",\"memory_us\":" << e.memory_us
+            << ",\"transfer_us\":" << e.transfer_us << ",\"total_us\":" << e.total_us << '}';
+    }
     out << "}\n";
     if (std::fputs(out.str().c_str(), file.get()) < 0 || std::fflush(file.get()))
         throw std::runtime_error("timing write failed");
@@ -137,6 +162,7 @@ qpu::Result TimingReport::run(std::string_view entry, const qpu::Program &progra
                               std::span<const qpu::Buffer> buffers, uint64_t limit,
                               std::ostream *trace, const gemu_csd &job) {
     if (!timing) return qpu::run_observed(program, buffers, limit, trace, job.observe, job.user);
+    if (calibration && program.reverse) throw std::runtime_error("--timing-sync requires forward order");
     ++dispatch;
     for (unsigned i = 1; i < options.repeat; ++i) {
         std::vector<std::vector<uint32_t>> storage;
@@ -155,6 +181,7 @@ qpu::Result TimingReport::run(std::string_view entry, const qpu::Program &progra
 
 qpu::Replay TimingReport::replay(const qpu::Dispatch &d) {
     if (!timing) return qpu::replay(d);
+    if (calibration && d.options.reverse) throw std::runtime_error("--timing-sync requires forward order");
     ++dispatch;
     if (options.repeat > 1) {
         auto copy = d;

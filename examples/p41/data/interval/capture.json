@@ -1,0 +1,236 @@
+{
+  "board": [
+    "Ewok micro-kernel OS, raspberry-pi5-2g, V 0.01",
+    "3884187bdc95da5209a11bdf05ee8a5a  /lib/kuda/ops.v3d",
+    "88675cb5d8545e1260ba6cabc79401c0 run",
+    "47fa46787ddee5d956e7875f66db1319 p41.v3d",
+    "017355a5b211126208aae30dfb3d1bce payload",
+    "3828d972d95797c975b61dad7a0ea8d5 A.out",
+    "be572112c7457cc69573bc22cfc2afcf B.out",
+    "4396b30c2f66ab186289c18870c30bfd C.out",
+    "removed directory, installed image unchanged"
+  ],
+  "runs": {
+    "A": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=1316 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 19 19 19 19 19 19 19 19 19 19 21 20 19 19 22 34 19 19 19 20 18 19 19 19 21 21 19 18 19 19 19 18 19 19 19 19 19 19 19 19 20 19 19 19 34 19 19 19 19 19 18 19 19 19 33 18 21 18 19 19 22 19",
+        "upload q6k_gemv 0 6932 96bfbf93",
+        "upload chain 1 1140 65040f79",
+        "upload minimal 2 884 9b853bef",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        },
+        "stat": [
+          "cl_program 550 avg 256us",
+          "cl_dispatch 622381 avg 1072us",
+          "cl_free 544 avg 128us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 700399 timeout 0 | avg us pre 3 exec 942 post 3 | pre span 93969KB full 0 skip 0 | post span 94509KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n622380 p3 e1054 o2"
+        ]
+      },
+      "after": {
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 39478,
+          "throttled_flags": 0
+        },
+        "stat": [
+          "cl_program 553 avg 255us",
+          "cl_dispatch 622885 avg 1071us",
+          "cl_free 547 avg 128us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 700911 timeout 0 | avg us pre 3 exec 942 post 3 | pre span 93901KB full 0 skip 0 | post span 94441KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n622884 p3 e1054 o2"
+        ]
+      },
+      "raw_sha256": "dec088ecb5b4d87c6bd13dc85773e7254c2eea4af33e3cb776bc471e9b3374e5"
+    },
+    "B": {
+      "log": [
+        "run=B g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=979 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 20 19 19 19 19 20 18 19 18 20 22 19 19 19 21 19 19 19 18 18 19 19 19 19 19 18 19 19 19 19 18 19 19 19 19 18 19 19 33 19 18 20 18 19 20 21 19 19 32 19 20 20 19 19 20 22 19 19 19 21 19 20 19",
+        "upload chain 0 1140 65040f79",
+        "upload q6k_gemv 1 6932 96bfbf93",
+        "upload minimal 2 884 9b853bef",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        },
+        "stat": [
+          "cl_program 553 avg 255us",
+          "cl_dispatch 622885 avg 1071us",
+          "cl_free 547 avg 128us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 700927 timeout 0 | avg us pre 3 exec 942 post 3 | pre span 93900KB full 0 skip 0 | post span 94439KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n622884 p3 e1054 o2"
+        ]
+      },
+      "after": {
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        },
+        "stat": [
+          "cl_program 556 avg 255us",
+          "cl_dispatch 623389 avg 1071us",
+          "cl_free 550 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 701441 timeout 0 | avg us pre 3 exec 941 post 3 | pre span 93832KB full 0 skip 0 | post span 94371KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623388 p3 e1053 o2"
+        ]
+      },
+      "raw_sha256": "e94f645353028a6e565e275574e9adcbb7383a50f7d74d09f0dfa0be6c495365"
+    },
+    "C": {
+      "log": [
+        "run=C g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=979 clock_rc=0 gpu_hz=1150000000",
+        "timer 20 19 19 19 19 19 19 19 19 19 18 19 19 19 19 19 19 19 19 19 19 19 19 19 33 19 19 22 19 19 19 21 19 19 32 19 22 18 19 19 19 20 19 19 19 20 19 19 18 20 19 19 19 34 19 19 19 19 19 18 19 20 19 33",
+        "upload chain 0 1140 65040f79",
+        "upload minimal 1 884 9b853bef",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        },
+        "stat": [
+          "cl_program 556 avg 255us",
+          "cl_dispatch 623389 avg 1071us",
+          "cl_free 550 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 701457 timeout 0 | avg us pre 3 exec 941 post 3 | pre span 93831KB full 0 skip 0 | post span 94369KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623388 p3 e1053 o2"
+        ]
+      },
+      "after": {
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 38929,
+          "throttled_flags": 0
+        },
+        "stat": [
+          "cl_program 559 avg 254us",
+          "cl_dispatch 623893 avg 1070us",
+          "cl_free 553 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 701971 timeout 0 | avg us pre 3 exec 941 post 3 | pre span 93763KB full 0 skip 0 | post span 94301KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623892 p3 e1052 o2"
+        ]
+      },
+      "raw_sha256": "3fb2f5242a44a5e0939d5a0ae52aaf5e434a1de4cb47e2893f40a8622baddff6"
+    }
+  },
+  "sha256": {
+    "run": "4e98948e7127466759844d92faca3f234d9fd30a73a04921d7474270e6a6bd4b",
+    "p41.v3d": "bd3f002f14a0cafb4894ba713c37b4ff2ee0a495fa9ba161934ca8c82ebbcc06",
+    "payload": "18ec23e5066a2bb4ddf8349608451aa8794c6deec11db0977e8edc8ffa8ac640",
+    "plan.h": "3a80e132937e55ebb4eaa0970cf03b891c22ecc38e95a036a49c793d288b1be9",
+    "delay.h": "af715f45c0c778279c00c49b3e2e0617c9b75c2262c016c8ee4754e01290696a"
+  },
+  "source": "9419b6e967226697d8e658fd4cadfa8235b523aae15e59a19603b15e05f3ebfb"
+}

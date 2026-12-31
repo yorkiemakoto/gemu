@@ -1,0 +1,39 @@
+{
+  "date": "2027-01-01",
+  "baseline": "0ca08e1bb812887bc51572fcee354ef93bde9a62",
+  "sdk": {
+    "ewokos": "eaf3e9feac1b2521d320e4f9edb3dc04fc890a9b",
+    "hardwares": "b8c3cae8c23c21749759ca6288a5639648493967",
+    "projects": "e2af8fe748d5b3cd07581f614edf65bfd365a788"
+  },
+  "compiler": "kudacc 0.1.0 raspi5",
+  "compiler_sha256": {
+    "kudacc": "a8d2e10cf207a5c8d835c90f04943ba57c726ba145f9715e9db023dbbbabeb23",
+    "kudacc-v3d": "16f8bdd77259688ab874a9260558c98f9925346bc65f40a34d053dd540ed76a4",
+    "verify_v3d": "d8d941095f36af0ab7be549e2e66cae46974811c35997f66088245fc057b5ebc"
+  },
+  "aarch64_elf_gcc": "16.2.0",
+  "binutils": "2.47.20260726",
+  "source_sha256": {
+    "probe.v3d": "9fd9f386c07295ffb90c709ca223066d208530dcd15ae8d785237b8d5438ac65",
+    "kernels.v3d": "fe39a8d83c9af81efedf8ea607664246ef9e35a8d382c7c6570529cf5eb1f014",
+    "OPS39": "00586f9d0213b47cfc0e86036f38fc6fb0f651b6ea1ac40bc3657e967a570498"
+  },
+  "files": {
+    "A.obs.zlib": "bfe18b2efd4040b7bc0650438b15a78c5ee9086c485447621733543ef552b54b",
+    "B.obs.zlib": "98a9857d77891fcb886945bb05e30c65703dc7f74088ad956399395bf2b80c70",
+    "C.obs.zlib": "7d8ffdbeb5fb5f318c7eb676565f9f8372a1845633bb6c90df00822d22a76ce9",
+    "bursts.csv": "cda995d1d3f0df17991eb08306c2eb5f8544bb2f594292405b72f0c1821b4072",
+    "capture.json": "358948c8ec482f0bb84dc51a64fd97cb812bec04eaa2b7c0d4125e3d104d0c61",
+    "interval/A.zlib": "c1632512fc889286a178e0ada126035986cfbca2475ef42a204b92e0cdbd3abd",
+    "interval/B.zlib": "c7dfe2839940979ac47a130ba830ef6a77dfa7d4c45edd612ac652458f16a032",
+    "interval/C.zlib": "8e0c3575f6af50643cb4ab9b297e84ef62a2a30dcd6ffb5295e79a7c30ac1bf7",
+    "interval/capture.json": "ffa4bf767b445c28e61b0f15bfeef0b05d6dcae5e59050faced92b3de03bf38b",
+    "p41.v3d": "bd3f002f14a0cafb4894ba713c37b4ff2ee0a495fa9ba161934ca8c82ebbcc06",
+    "plan.json": "741bea4cc15ffffb7c9bf1df3936f03b7e14097534dfadc2c33a5ff8c412375f",
+    "readback.zlib": "636c3b0c7643ff505fd51a9ac90950742aa42f1ab796f54b02958701efaaec93",
+    "rejected.json": "fecd3e3af8681c66139e67c40b77f366628cf13c3bb376a7cd69223d90474c47",
+    "samples.csv": "1732e13c8ed06364fea5822ffa3dfffb3b0c6bb27d08614fa3cfc2fbe8f0f6c6",
+    "startup.csv": "5784561f982af8d8b4856cd51d1be8105bf4b80d5a9a12f78ba48055a4a5e710"
+  }
+}

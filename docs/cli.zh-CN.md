@@ -47,5 +47,6 @@ OK V3D 7.1 passes=1 groups=1 waves=1 steps=11
 | `--dump FILE` | 仅回放和比对可用。按顺序拼接可写缓冲区字节，即使结果不匹配也会写出 |
 | `--profile FILE` · `--events FILE` | JSONL [逻辑统计](v3d-p25.zh-CN.md)和 CSV 访存记录。`--line-size` 必须配合 `--profile` |
 | `--timing FILE` | JSONL [模拟周期](v3d-p4.zh-CN.md)。每项参数用一次 `--timing-set KEY=N`，重复派发用 `--timing-repeat N` |
+| `--timing-sync FILE` | 在 `--timing` 结果中追加[树莓派 5 同步调用耗时估算](v3d-p41.zh-CN.md)。仅支持正序调度，除 `keep_cache` 外须使用 P4 默认值 |
 
 退出码 **0** 表示请求成功。`OK` 只表示完成执行，`PASS` 还表示所选校验通过。退出码 **1** 包括输入无效、执行故障和 CPU 校验失败。**2** 表示 `diff` 发现[逐位差异](debugging.zh-CN.md#捕获记录)。

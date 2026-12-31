@@ -31,6 +31,7 @@ constexpr char usage[] =
     "diff      Compare captured outputs bitwise. --trace logs GEMU PCs and memory.\n"
     "V3D run/replay/diff: --profile NEW_JSONL [--line-size BYTES] --events NEW_CSV\n"
     "                     --timing NEW_JSONL [--timing-set KEY=N] [--timing-repeat N]\n"
+    "                     [--timing-sync FILE]  Estimate Pi 5 synchronous call time.\n"
     "v3d       Run or disassemble V3D 7.1 QPU code. See gemu v3d --help.";
 
 struct Example {

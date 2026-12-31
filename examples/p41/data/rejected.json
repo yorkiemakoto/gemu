@@ -1,0 +1,113 @@
+{
+  "upload_preflight": {
+    "log": [
+      "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=1312 clock_rc=0 gpu_hz=1150000000",
+      "timer 23 27 21 25 26 1147 19 19 33 19 19 19 19 19 20 19 19 33 19 18 20 21 19 19 19 19 32 19 20 20 18 19 19 20 20 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 20 22 20 19",
+      "upload four -1 1124 a4f815d1",
+      "FAIL line=139 rc=719",
+      "FAIL line=176 rc=1",
+      "incomplete count=0 id=19"
+    ],
+    "before": {
+      "cpu": {
+        "clocks": {
+          "arm": {
+            "current_hz": 2400000000,
+            "max_hz": 2400000000,
+            "measured_available": false
+          },
+          "core": {
+            "current_hz": 1150000000,
+            "max_hz": 1150000000,
+            "measured_available": false
+          },
+          "v3d": {
+            "current_hz": 1150000000,
+            "max_hz": 1150000000,
+            "measured_available": false
+          }
+        },
+        "temperature_mc": 41127,
+        "throttled_flags": 0
+      },
+      "stat": [
+        "cl_program 523 avg 258us",
+        "cl_dispatch 616942 avg 1076us",
+        "cl_free 517 avg 128us",
+        "cl_finish 15 avg 0us",
+        "v3d dispatch 693876 timeout 0 | avg us pre 3 exec 946 post 3 | pre span 94702KB full 0 skip 0 | post span 95272KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n616941 p3 e1058 o2"
+      ]
+    },
+    "after": {
+      "cpu": {
+        "clocks": {
+          "arm": {
+            "current_hz": 2400000000,
+            "max_hz": 2400000000,
+            "measured_available": false
+          },
+          "core": {
+            "current_hz": 1150000000,
+            "max_hz": 1150000000,
+            "measured_available": false
+          },
+          "v3d": {
+            "current_hz": 1150000000,
+            "max_hz": 1150000000,
+            "measured_available": false
+          }
+        },
+        "temperature_mc": 39478,
+        "throttled_flags": 0
+      },
+      "stat": [
+        "cl_program 523 avg 258us",
+        "cl_dispatch 616942 avg 1076us",
+        "cl_free 517 avg 128us",
+        "cl_finish 15 avg 0us",
+        "v3d dispatch 693886 timeout 0 | avg us pre 3 exec 946 post 3 | pre span 94701KB full 0 skip 0 | post span 95271KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n616941 p3 e1058 o2"
+      ]
+    },
+    "phase": "initial host wrapper preflight",
+    "reason": "SHM instrumentation rejected the temporary program upload allocation before the first CL call. The wrapper now passes through these allocations. Zero CL dispatches.",
+    "board": [
+      "Ewok micro-kernel OS, raspberry-pi5-2g, V 0.01",
+      "3884187bdc95da5209a11bdf05ee8a5a  /lib/kuda/ops.v3d",
+      "bf597969037c7491964a285a2f04f02d run",
+      "47fa46787ddee5d956e7875f66db1319 p41.v3d",
+      "017355a5b211126208aae30dfb3d1bce payload",
+      "87b74cd7b6c35ccc7e01670b29481453 A.out",
+      "removed directory, installed image unchanged"
+    ],
+    "sha256": {
+      "run": "a1439fb57b8f1dae077cc617ae5b7d44017a0422a8b2107a68b9532f8d99d060",
+      "run.c": "73e973b158a5ab4ab12e35b04b65572c9d52baae322d6c04e336fa404ba9b1d5",
+      "A.out": "447b9b063dfd2146181d855f0964f700205c0f5b70e4074bd444235b55f377ce"
+    },
+    "first_observation": [
+      -1,
+      19,
+      -1,
+      -99,
+      719,
+      -99,
+      -99,
+      -99,
+      0,
+      0
+    ],
+    "zero_padding_bytes": 72480
+  },
+  "interval_transfer": {
+    "phase": "before interval probe",
+    "reason": "Transport did not close after file transfer. Cleaned up the temporary directory before retry. Zero dispatches.",
+    "installed_image_unchanged": true,
+    "removed_directory": true,
+    "cl_before": 622381,
+    "cl_after": 622381,
+    "compute_before": 622380,
+    "compute_after": 622380,
+    "timeouts_before": 0,
+    "timeouts_after": 0
+  }
+}
