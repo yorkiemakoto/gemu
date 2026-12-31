@@ -63,3 +63,15 @@ Image, decoding and execution faults throw `std::runtime_error`. Prior stores su
 [device.h](../include/gemu/device.h) provides the C11 queue, BO and fence API. [trace.hpp](../include/gemu/trace.hpp) parses a dispatch separately from its expected outputs. The [P2 guide](v3d-p2.md) covers lifetime, errors and examples.
 
 `Program::groups`, `groups_y` and `groups_z` count groups per axis. `local_size` counts all invocations per group. `gemu_submit_csd_ex` copies optional `gemu_csd_options` alongside the CSD. It accepts `shared_base`, `shared_bytes` and `reverse` like `Program`. Zero selects the defaults. `Dispatch::options` holds host-only replay overrides. C layouts are unchanged. Rebuild C++ callers with the static library. See [P2.3](v3d-p23.md).
+
+## V3D MMIO C11 ABI
+
+[mmio.h](../include/gemu/mmio.h) works from C11 and C++20. See the [complete client](../examples/p3/lanes.c) and [register and integration guide](v3d-p3.md).
+
+| Call | Contract |
+| --- | --- |
+| `gemu_mmio_create` | Copies a `gemu_bus`. Guest physical read, write and IRQ callbacks are required. Error reporting is optional. DMA returns zero on success. Keep user data live through destruction. Serialize each instance. Callbacks must neither reenter nor throw. |
+| `gemu_mmio_read / write` | Window-relative byte offset, aligned to four, size four. Supply the integer value of a little-endian register. CFG0 submits without DMA. Invalid accesses return `GEMU_INVALID_ARGUMENT`. |
+| `gemu_mmio_query` | Copies the latest submission token, state, error, steps and completed waves without advancing work. The token is for host scheduling only. |
+| `gemu_mmio_step` | Supply a token and a positive instruction budget. Stale or retired tokens are harmless. A fault returns its status and preserves `info.error` and earlier writes. |
+| `gemu_mmio_reset / destroy` | Cancel work and lower asserted lines. The caller owns RAM. Remove host scheduling events before destruction. |

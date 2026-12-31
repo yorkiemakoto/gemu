@@ -12,6 +12,8 @@ GEMU 在 CPU 上执行 SIMD16 计算程序。无需 GPU，就能用独立的 CPU
 | [V3D 7.1（P2.3）](docs/v3d-p23.zh-CN.md) | 多波工作组、屏障、整数原子操作与三维派发 | `gemu diff examples/p23/exchange.gemutrace` |
 | [KUDA Runtime（P2.4）](docs/v3d-p24.zh-CN.md) | 原版 EwokOS KUDA 应用、树莓派 BSP 与 V3D 计算队列 | `KUDA_DEVICE=gemu` · 可选 CMake 目标 `gemu::kuda` |
 | [自动差分与性能分析（P2.5）](docs/v3d-p25.zh-CN.md) | Pi 5 KUDA、GEMU 原生执行、回放与 CPU 参考 | `examples/p25/batch.py` · `--profile` · `--events` |
+| [V3D 7.1 MMIO（P3.1–P3.3）](docs/v3d-p3.zh-CN.md) | 外部客体 RAM、4 KiB GPU 页表、CSD 分步执行、HUB 和 CORE0 电平中断 | [C11 ABI](include/gemu/mmio.h) · [示例](examples/p3/lanes.c) |
+| [QEMU virt 与 EwokOS（P3.4–P3.6）](ports/qemu/README.zh-CN.md) | 可选的进程内 SysBus 设备、QTest 和客体 IRQ 验证 | [构建](ports/qemu/build.sh) · [QTest](ports/qemu/qtest.py) · [客体验收](ports/qemu/accept.py) |
 
 ## 构建与测试
 
@@ -68,6 +70,6 @@ JSON 记录包含 GEMU 执行的 2,099 条指令、2,006 次读和 1,003 次写�
 
 ## 适用范围
 
-P0 与 P1 同步执行。P2 设备队列由等待 Fence 的调用驱动。见 [Pi 5 加法记录](docs/v3d-p2.zh-CN.md)与[跨波、原子和三维派发对拍](docs/v3d-p23.zh-CN.md)。组内共享窗口仅在主机验证。GEMU 不模拟渲染、驱动、MMIO 或硬件时序，步数无法预测 GPU 性能。
+P0 与 P1 同步执行。P2 设备队列由等待 Fence 的调用驱动。见 [Pi 5 加法记录](docs/v3d-p2.zh-CN.md)与[跨波、原子和三维派发对拍](docs/v3d-p23.zh-CN.md)。组内共享窗口仅在主机验证。[MMIO 设备](docs/v3d-p3.zh-CN.md)仅覆盖一条计算路径，不模拟渲染、完整 SoC 或硬件时序。步数无法预测 GPU 性能。
 
 [执行模型](docs/architecture.zh-CN.md) · [库调用示例](docs/api.zh-CN.md) · [跟踪与排错](docs/debugging.zh-CN.md)

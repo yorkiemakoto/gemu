@@ -44,11 +44,13 @@ T &find_handle(std::map<uint64_t, T> &handles, uint64_t id) {
     return it->second;
 }
 
+} // namespace
+
+namespace gpuemu::v3d {
 // Only one workgroup per supergroup. EwokOS CL uses this for aligned sizes.
 // CFG4 is the batch count on Pi 5 (IP revision >= 6).
-v3d::Program decode_csd(const gemu_csd &csd, const Mappings &bindings) {
-    const auto *cfg = csd.cfg;
-    v3d::Program p;
+Program decode_csd(const uint32_t cfg[8]) {
+    Program p;
     p.groups = cfg[0] >> 16;
     p.groups_y = cfg[1] >> 16;
     p.groups_z = cfg[2] >> 16;
@@ -65,11 +67,19 @@ v3d::Program decode_csd(const gemu_csd &csd, const Mappings &bindings) {
             "unsupported CSD supergroup or inconsistent batch count");
     require((cfg[5] & 4) && !cfg[7] && cfg[6] && !(cfg[6] % 4),
             "unsupported CSD flags or uniform address");
+    // Threading (bit 0) affects scheduling, not instruction semantics.
+    p.single_segment = cfg[5] & 2;
+    return p;
+}
+} // namespace gpuemu::v3d
+
+namespace {
+v3d::Program bind_csd(const gemu_csd &csd, const Mappings &bindings) {
+    const auto *cfg = csd.cfg;
+    auto p = v3d::decode_csd(cfg);
     require(csd.code_bytes && csd.code_bytes <= 65536 * 8 && !(csd.code_bytes % 8) &&
             csd.uniform_bytes <= 16384 * 4 && !(csd.uniform_bytes % 4),
             "invalid code or uniform length");
-    // Threading (bit 0) affects scheduling, not instruction semantics.
-    p.single_segment = cfg[5] & 2;
     auto copy = [&](uint32_t va, unsigned access, void *dst, uint32_t bytes) {
         auto it = bindings.upper_bound(va);
         if (it == bindings.begin()) fail(GEMU_MEMORY_FAULT, "unmapped CSD address 0x%x", va);
@@ -88,7 +98,7 @@ v3d::Program decode_csd(const gemu_csd &csd, const Mappings &bindings) {
 void run_job(const Job &job, gemu_fence_info &info) {
     v3d::Result result;
     info.status = call([&] {
-        auto program = decode_csd(job.csd, job.mappings);
+        auto program = bind_csd(job.csd, job.mappings);
         program.shared_base = job.options.shared_base;
         program.shared_bytes = job.options.shared_bytes;
         program.reverse = job.options.reverse != 0;

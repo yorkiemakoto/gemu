@@ -1,0 +1,13 @@
+--- a/hardwares/raspi5/system/libs/videocore/src/v3d_g2d.c
++++ b/hardwares/raspi5/system/libs/videocore/src/v3d_g2d.c
+@@ -1899,8 +1899,8 @@
+     p35_active = ++p35_next;
+     __asm__ __volatile__("dsb sy" ::: "memory");
+ #ifdef P35_MASK_TEST
+-    /* Separate negative image only. Preserve the raw done latch but suppress IRQ. */
+-    v3d_core()[INT_MSK_SET / 4] = INT_CSD_DONE;
++    if (p35_active==2) v3d_core()[INT_MSK_SET / 4] = INT_CSD_DONE;
++    else v3d_core()[INT_MSK_CLR / 4] = INT_CSD_DONE;
+ #else
+     v3d_core()[INT_MSK_CLR / 4] = INT_CSD_DONE;
+ #endif

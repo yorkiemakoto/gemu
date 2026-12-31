@@ -4,14 +4,16 @@
 
 ## 主机结果
 
+可选的 [QEMU 与 EwokOS 验收](../ports/qemu/README.zh-CN.md)单独记录 QTest、客体 DMA、GIC 应答和 CPU 回退对照。下表仅统计 CTest。
+
 macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | 构建 | 仓库样本 | 含两版镜像 | 两版镜像、KUDA 和 waves |
 | --- | ---: | ---: | ---: |
-| Release | 114/114 | 153/153 | 159/159 |
-| Debug + ASan/UBSan | 114/114 | 153/153 | 159/159 |
+| Release | 121/121 | 160/160 | 166/166 |
+| Debug + ASan/UBSan | 121/121 | 160/160 | 166/166 |
 
-[CTest](../tests/CMakeLists.txt) 新增两项默认测试，覆盖统计及比较策略。两版可选镜像分别增加 26 和 13 项。计数含 Python 3.8+ 测试。表中仅统计主机测试。另见 [Pi 5 加法对拍](v3d-p2.zh-CN.md)与[工作组实测、样本摘要及重建](v3d-p23.zh-CN.md)。尚未复验 Linux，步数无法预测 GPU 性能。
+[CTest](../tests/CMakeLists.txt) 默认构建新增七项 [P3 测试](v3d-p3.zh-CN.md)。两版可选镜像分别增加 26 和 13 项。计数含 Python 3.8+ 测试。表中仅统计主机测试。另见 [Pi 5 加法对拍](v3d-p2.zh-CN.md)与[工作组实测、样本摘要及重建](v3d-p23.zh-CN.md)。尚未复验 Linux，步数无法预测 GPU 性能。
 
 [P2.4 构建与板测](v3d-p24.zh-CN.md)需要独立导出的 KUDA 源码及新编译的 `waves.v3d`。新增的五项 `kuda.*` 测试涵盖设备选择、禁止回退、原版图应用、错误恢复及逐次派发对拍。下方 CLI 覆盖数单独统计。
 
@@ -50,6 +52,7 @@ ctest --test-dir build-extra-san --output-on-failure
 
 | 测试 | 验证内容 |
 | --- | --- |
+| [`abi.mmio`](../examples/p3/lanes.c) · [`v3d.mmio.*`](../tests/mmio.cpp) | 外部页表、非连续跨页 DMA、相同配置再提交、复位、故障、独立 IRQ 事件，以及与 Pi 和 CPU 逐位比对 1,003 项和 21 个保护字 |
 | [`v3d.profile`](../tests/profile.py) · [`cli.batch_policy` 和 `kuda.batch`](../tests/batch.py) | 手算、独立复用栈、跟踪一致性、掩码和原子计数、限定输出区的容差、旧值排列、过期记录及首差异的最后写入者 |
 | [`abi.device`](../tests/device.c) · [`v3d.trace_format`](../tests/trace.cpp) · [`cli.pi_reference`](../examples/p2/verify.py) | BO 生命周期、Fence、权限、格式与重定位错误、独立参考与差异定位 |
 | [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | 新旧 C 接口共用上下文、C++ 类型兼容、两套命令的输出与错误一致 |

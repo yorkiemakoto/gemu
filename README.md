@@ -12,6 +12,8 @@ GEMU runs SIMD16 compute programs on a CPU. Use it to test small kernels against
 | [V3D 7.1 (P2.3)](docs/v3d-p23.md) | Multi-wave groups, barriers, integer atomics and 3D grids | `gemu diff examples/p23/exchange.gemutrace` |
 | [KUDA Runtime (P2.4)](docs/v3d-p24.md) | EwokOS KUDA applications, raspi5 BSP and V3D compute queue | `KUDA_DEVICE=gemu` · optional CMake target `gemu::kuda` |
 | [Differential testing and profiling (P2.5)](docs/v3d-p25.md) | Pi 5 KUDA, native GEMU, replay and CPU reference | `examples/p25/batch.py` · `--profile` · `--events` |
+| [V3D 7.1 MMIO (P3.1–P3.3)](docs/v3d-p3.md) | Guest RAM, 4 KiB GPU pages, stepped CSD execution and level IRQs | [C11 ABI](include/gemu/mmio.h) · [example](examples/p3/lanes.c) |
+| [QEMU virt and EwokOS (P3.4–P3.6)](ports/qemu/README.md) | Optional in-process SysBus device, QTest and guest IRQ checks | [Build](ports/qemu/build.sh) · [QTest](ports/qemu/qtest.py) · [Guest tests](ports/qemu/accept.py) |
 
 ## Build and test
 
@@ -68,6 +70,6 @@ The JSON record counts 2,099 GEMU instructions, 2,006 loads and 1,003 stores. Th
 
 ## Scope
 
-P0 and P1 run synchronously. A fence wait drives the P2 device queue. See the [Pi 5 addition record](docs/v3d-p2.md) and [Pi 5 workgroup, atomic and 3D checks](docs/v3d-p23.md). The group-private memory window has host coverage only. GEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance.
+P0 and P1 run synchronously. A fence wait drives the P2 device queue. See the [Pi 5 addition record](docs/v3d-p2.md) and [Pi 5 workgroup, atomic and 3D checks](docs/v3d-p23.md). The group-private memory window has host coverage only. The [MMIO device](docs/v3d-p3.md) covers one compute path. Rendering, a complete SoC and hardware timing are outside its scope. Step counts cannot predict GPU performance.
 
 [Execution model](docs/architecture.md) · [Library examples](docs/api.md) · [Tracing and errors](docs/debugging.md)

@@ -1,0 +1,1164 @@
+--- a/hardwares/raspi5/system/libs/kuda/src/backend.c
++++ b/hardwares/raspi5/system/libs/kuda/src/backend.c
+@@ -27,6 +27,15 @@
+ #include <g2dclient/g2dclient.h>
+ #include <ewoksys/klog.h>
+ #include <ewoksys/dma.h>
++#include <ewoksys/syscall.h>
++
++/* This test profile dedicates one run per allocation. No pool remainder
++ * or rounded page padding is exported. */
++ewokos_addr_t p35_alloc(uint32_t bytes) {
++    ewokos_addr_t va=dma_alloc(bytes);
++    if (va && syscall2(0x355,va,bytes)!=1) { dma_free(va); return 0; }
++    return va;
++}
+ #include <ewoksys/sys.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -228,21 +237,6 @@
+     return total > SIZE_MAX ? SIZE_MAX : (size_t)total;
+ }
+
+-/* Pool slices are page-aligned: a dma canvas maps/unmaps whole pages in
+-   the daemon, so page-disjoint slices keep one dispatch's detach from
+-   pulling a page out from under another buffer. */
+-static size_t alloc_align(void)
+-{
+-    static size_t align = 0;
+-    if (align == 0) {
+-        sys_info_t info;
+-        align = V3D_MIN_ALIGN;
+-        if (sys_get_sys_info(&info) == 0 && info.page_size > align)
+-            align = info.page_size;
+-    }
+-    return align;
+-}
+-
+ static int v3d_probe(void)
+ {
+     const char *enable = getenv("V3D_ENABLE");
+@@ -391,7 +385,7 @@
+     if (!vc)
+         return KUDA_ERROR_OUT_OF_MEMORY;
+     for (unsigned i = 0; i < V3D_UNIFORM_SLOTS; i++) {
+-        ewokos_addr_t va = dma_alloc(V3D_UNIFORM_BYTES);
++        ewokos_addr_t va = p35_alloc(V3D_UNIFORM_BYTES);
+         if (!va) {
+             while (i--)
+                 dma_free((ewokos_addr_t)(uintptr_t)vc->uniform[i]);
+@@ -507,59 +501,18 @@
+     if (bytes > UINT32_MAX || bytes > total_mem() - vc->used)
+         return KUDA_ERROR_OUT_OF_MEMORY;
+     size_t asz = bytes ? bytes : 1;
+-    size_t align = alloc_align();
+-    size_t aligned = (asz + align - 1) & ~(align - 1);
++    /* Dedicated exports keep page-rounded permissions off other live objects. */
++    if (asz > (16u << 20)) return KUDA_ERROR_OUT_OF_MEMORY;
+     struct v3d_alloc *a = (struct v3d_alloc *)calloc(1, sizeof(*a));
+-    if (!a)
++    if (!a) return KUDA_ERROR_OUT_OF_MEMORY;
++    ewokos_addr_t va = p35_alloc((uint32_t)asz);
++    if (!va) {
++        free(a);
+         return KUDA_ERROR_OUT_OF_MEMORY;
++    }
+     a->size = bytes;
+-    if (!vc->pool_always && aligned >= V3D_DIRECT_BYTES) {
+-        /* Large, long-lived buffer (weights / KV / rope): its own dma
+-           run so freeing it returns the pages immediately. */
+-        ewokos_addr_t va = dma_alloc((uint32_t)aligned);
+-        if (!va) {
+-            slog("kuda: dma alloc failed bytes=%zu used=%llu\n",
+-                 aligned, (unsigned long long)vc->used);
+-            free(a);
+-            return KUDA_ERROR_OUT_OF_MEMORY;
+-        }
+-        a->va = (uint32_t *)(uintptr_t)va;
+-        a->phy = dma_phy_addr(va);
+-    } else {
+-        struct v3d_pool *pool = vc->pools;
+-        while (pool && aligned > pool->size - pool->used)
+-            pool = pool->next;
+-        if (!pool) {
+-            size_t pool_size = aligned > V3D_POOL_BYTES ? aligned : V3D_POOL_BYTES;
+-            pool = (struct v3d_pool *)calloc(1, sizeof(*pool));
+-            if (!pool) {
+-                free(a);
+-                return KUDA_ERROR_OUT_OF_MEMORY;
+-            }
+-            ewokos_addr_t va = dma_alloc((uint32_t)pool_size);
+-            if (!va && pool_size != aligned) {
+-                pool_size = aligned;
+-                va = dma_alloc((uint32_t)pool_size);
+-            }
+-            if (!va) {
+-                slog("kuda: %zu-byte dma pool alloc failed for bytes=%zu used=%llu\n",
+-                     pool_size, bytes, (unsigned long long)vc->used);
+-                free(pool);
+-                free(a);
+-                return KUDA_ERROR_OUT_OF_MEMORY;
+-            }
+-            pool->va = (uint32_t *)(uintptr_t)va;
+-            pool->phy = dma_phy_addr(va);
+-            pool->size = pool_size;
+-            pool->next = vc->pools;
+-            vc->pools = pool;
+-        }
+-        a->pool = pool;
+-        a->va = (uint32_t *)((uint8_t *)pool->va + pool->used);
+-        a->phy = pool->phy + pool->used;
+-        pool->used += aligned;
+-        pool->live++;
+-    }
++    a->va = (uint32_t *)(uintptr_t)va;
++    a->phy = dma_phy_addr(va);
+     a->next = vc->allocs;
+     vc->allocs = a;
+     vc->used += bytes;
+--- a/hardwares/raspi5/system/libs/kuda/src/image.c
++++ b/hardwares/raspi5/system/libs/kuda/src/image.c
+@@ -21,7 +21,8 @@
+     /* transient dma run: the daemon attaches the dma canvas, copies the
+        QPU into its own GPU dma inside bsp_cl_program and detaches before
+        answering, so the run can go back as soon as the verb returns */
+-    ewokos_addr_t va = dma_alloc(bytes);
++    extern ewokos_addr_t p35_alloc(uint32_t);
++    ewokos_addr_t va = p35_alloc(bytes);
+     if (!va) {
+         slog("kuda-v3d: dma_alloc %u bytes failed\n", bytes);
+         return -1;
+--- a/hardwares/raspi5/system/libs/videocore/src/v3d_3d.c
++++ b/hardwares/raspi5/system/libs/videocore/src/v3d_3d.c
+@@ -3110,7 +3110,7 @@
+  * launch is the proven compute path with a caller-owned SSBO table. */
+ int v3d_3d_cl_dispatch(int32_t prog_handle,
+                        const uint32_t wg_count[3], uint32_t wg_size,
+-                       const uint32_t *ssbo_iova, uint32_t num_ssbo,
++                       const uint32_t *ssbo_iova, const uint32_t *spans, uint32_t num_ssbo,
+                        const uint32_t *job_unif, uint32_t num_job_unif,
+                        uint32_t dst_phy, uint32_t dst_span)
+ {
+@@ -3173,9 +3173,26 @@
+     job.src_span    = num_job_unif * 4u;
+     job.tag         = V3D_G2D_TAG_COMPUTE;
+     job.budget_ms   = V3D_3D_COMPUTE_BUDGET_MS;
++    extern int p35_grant(uint32_t, uint32_t, int);
++    extern int p35_commit(int);
++    /* P3.5 compute-only test profile. The third SSBO is the output for
++     * pair_add and vec_add. scale_f32 updates its first SSBO in place. */
++    if (pr->cs_spill_size || !spans || (num_ssbo != 3 && num_ssbo != 2) ||
++        p35_grant(job.code_iova,pr->cs_qpu_words*4u,0) ||
++        p35_grant(job.unif_iova,job.unif_span,0) ||
++        (job.src_span && p35_grant(job.src_phy,job.src_span,0)))
++        goto grant_error;
++    for (uint32_t j=0; j<num_ssbo; ++j) {
++        if (p35_grant(ssbo_iova[j],spans[j],j==(num_ssbo==2 ? 0u : 2u))) goto grant_error;
++        klog("P35 ssbo=%u pa=%08x size=%u write=%u\n",
++             j,ssbo_iova[j],spans[j],j==(num_ssbo==2 ? 0u : 2u));
++    }
++    if (p35_commit(0)) goto grant_error;
+     rc = v3d_g2d_run_csd(&job, V3D_G2D_MAINT_ALL | V3D_G2D_MAINT_ARGS |
+                                V3D_G2D_POLL_YIELD | V3D_G2D_POLL_IRQ |
+                                V3D_G2D_FAILURE_LOCAL);
++    if (rc == 0 && (v3d_g2d_quiesce() != 0 || p35_commit(1) != 0)) rc = -1;
++    if (rc != 0) v3d_g2d_mark_wedged("P35 quarantine");
+     v3d_g2d_op_end();
+     if (rc != 0) {
+         slog("v3d_3d: cl dispatch rc=%d grid %ux%ux%u wg=%u thr=%u unif=%u ssbo=%u\r\n",
+@@ -3184,4 +3201,9 @@
+         return rc > 0 ? V3D_3D_TIMEOUT : V3D_3D_MMU_FAULT;
+     }
+     return V3D_3D_DONE;
+-}
++grant_error:
++    klog("P35 FAIL grant count=%u spill=%u\n",num_ssbo,pr->cs_spill_size);
++    p35_commit(1);
++    v3d_g2d_op_end();
++    return V3D_3D_UNSUPPORTED;
++}
+--- a/hardwares/raspi5/system/libs/videocore/src/v3d_3d.h
++++ b/hardwares/raspi5/system/libs/videocore/src/v3d_3d.h
+@@ -446,7 +446,7 @@
+ /* ------------------------------------------------------------------ */
+ int v3d_3d_cl_dispatch(int32_t prog_handle,
+                        const uint32_t wg_count[3], uint32_t wg_size,
+-                       const uint32_t *ssbo_iova, uint32_t num_ssbo,
++                       const uint32_t *ssbo_iova, const uint32_t *spans, uint32_t num_ssbo,
+                        const uint32_t *job_unif, uint32_t num_job_unif,
+                        uint32_t dst_phy, uint32_t dst_span);
+
+--- a/hardwares/raspi5/system/libs/videocore/src/v3d_g2d.c
++++ b/hardwares/raspi5/system/libs/videocore/src/v3d_g2d.c
+@@ -41,12 +41,12 @@
+ #include <ewoksys/proc.h>
+ #include <ewoksys/interrupt.h>
+ #include <ewoksys/kernel_tic.h>
+-#include <arch/bcm2712/mailbox.h>
++#include <ewoksys/mmio.h>
+ #include "v3d_g2d.h"
+ #include "g2d_qpu_kernels.h"
+
+ /* ---- physical bases (mapped via SYS_MEM_MAP) ---- */
+-#define V3D_PHY_BASE   0x1002000000ULL
++#define V3D_PHY_BASE   0x0b000000ULL
+ #define V3D_MAP_SIZE   0x40000u      /* hub + core0 + SMS */
+ #define PM_PHY_BASE    0x107D200000ULL
+ #define PM_MAP_SIZE    0x1000u
+@@ -227,7 +227,7 @@
+  * block; that predates the kernel TLB-switch fix (see
+  * kernel/platform/aarch64/arch/v8/system.S), so the write is enabled
+  * again for the first real V3D experiments. */
+-#define G2D_SKIP_PM_RESET 0
++#define G2D_SKIP_PM_RESET 1
+
+ /* L2TFLM mode bits (empirically settled on real Pi 5 hardware):
+  *   0 = clean + invalidate (the ONLY mode usable for the pre-job walk)
+@@ -239,7 +239,7 @@
+
+ /* ---- mapped register windows ---- */
+ static volatile uint32_t *_v3d;   /* V3D block (hub at +0) */
+-static volatile uint32_t *_pm;    /* PM power domain */
++
+
+ static inline volatile uint32_t *v3d_hub(void)
+ {
+@@ -413,104 +413,6 @@
+            a < (uintptr_t)(_dma_v_base + _dma_v_size);
+ }
+
+-static int g2d_clock_get(uint32_t property_tag, uint32_t *rate_hz)
+-{
+-    g2d_clock_get_req_t *req;
+-    ewokos_addr_t vaddr;
+-    ewokos_addr_t phys;
+-    mail_message_t msg;
+-    int result = -1;
+-
+-    if (rate_hz == NULL)
+-        return -1;
+-    vaddr = dma_alloc(sizeof(*req));
+-    if (vaddr == 0)
+-        return -1;
+-    req = (g2d_clock_get_req_t *)(uintptr_t)vaddr;
+-    memset(req, 0, sizeof(*req));
+-    req->buf_size = sizeof(*req);
+-    req->tag.tag = property_tag;
+-    req->tag.value_buf_size = 8;
+-    req->tag.value_len = 4;
+-    req->tag.clock_id = FW_CLOCK_V3D;
+-
+-    phys = dma_phy_addr(vaddr);
+-    if (phys != 0 && (phys >> 32) == 0) {
+-        memset(&msg, 0, sizeof(msg));
+-        msg.data = (((uint32_t)phys | MAILBOX_VC_ALIAS_NONCACHED) >> 4);
+-        msg.channel = PROPERTY_CHANNEL;
+-        if (bcm2712_mailbox_call_timeout(&msg, 0) == 0 &&
+-            (req->code & FW_RESPONSE) != 0 &&
+-            (req->tag.value_len & FW_RESPONSE) != 0 &&
+-            (req->tag.value_len & ~FW_RESPONSE) >= 4 &&
+-            req->tag.clock_id == FW_CLOCK_V3D && req->tag.rate_hz != 0) {
+-            *rate_hz = req->tag.rate_hz;
+-            result = 0;
+-        }
+-    }
+-    dma_free(vaddr);
+-    return result;
+-}
+-
+-static int g2d_clock_set(uint32_t rate_hz)
+-{
+-    g2d_clock_set_req_t *req;
+-    ewokos_addr_t vaddr;
+-    ewokos_addr_t phys;
+-    mail_message_t msg;
+-    int result = -1;
+-
+-    if (rate_hz == 0)
+-        return -1;
+-    vaddr = dma_alloc(sizeof(*req));
+-    if (vaddr == 0)
+-        return -1;
+-    req = (g2d_clock_set_req_t *)(uintptr_t)vaddr;
+-    memset(req, 0, sizeof(*req));
+-    req->buf_size = sizeof(*req);
+-    req->tag.tag = FW_SET_CLOCK_RATE;
+-    req->tag.value_buf_size = 12;
+-    req->tag.value_len = 12;
+-    req->tag.clock_id = FW_CLOCK_V3D;
+-    req->tag.rate_hz = rate_hz;
+-    req->tag.skip_turbo = 0;
+-
+-    phys = dma_phy_addr(vaddr);
+-    if (phys != 0 && (phys >> 32) == 0) {
+-        memset(&msg, 0, sizeof(msg));
+-        msg.data = (((uint32_t)phys | MAILBOX_VC_ALIAS_NONCACHED) >> 4);
+-        msg.channel = PROPERTY_CHANNEL;
+-        if (bcm2712_mailbox_call_timeout(&msg, 0) == 0 &&
+-            (req->code & FW_RESPONSE) != 0 &&
+-            (req->tag.value_len & FW_RESPONSE) != 0 &&
+-            (req->tag.value_len & ~FW_RESPONSE) >= 8 &&
+-            req->tag.clock_id == FW_CLOCK_V3D)
+-            result = 0;
+-    }
+-    dma_free(vaddr);
+-    return result;
+-}
+-
+-static void g2d_clock_set_max(void)
+-{
+-    uint32_t max_hz;
+-    uint32_t actual_hz;
+-
+-    if (bcm2712_mailbox_init() == 0 ||
+-        g2d_clock_get(FW_GET_MAX_CLOCK_RATE, &max_hz) != 0 ||
+-        g2d_clock_set(max_hz) != 0 ||
+-        g2d_clock_get(FW_GET_CLOCK_RATE, &actual_hz) != 0) {
+-        slog("g2d: V3D clock setup failed\r\n");
+-        return;
+-    }
+-    slog("g2d: V3D clock max=%u Hz actual=%u Hz\r\n", max_hz, actual_hz);
+-    _v3d_clock_hz = actual_hz;
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* bring-up                                                            */
+-/* ------------------------------------------------------------------ */
+-
+ /* Re-enable the V3D L2 cache (a reset may leave it disabled). */
+ static void g2d_l2c_enable(void)
+ {
+@@ -736,9 +638,7 @@
+     memset((void *)(uintptr_t)raw_v, 0, 4096u);
+
+     memset(_mmu_pt, 0, V3D_MMU_PT_BYTES);
+-    if (g2d_mmu_map_range(_ram_dma_base, _ram_dma_top) != 0 ||
+-        g2d_mmu_map_range(_ram_alloc_base, _ram_alloc_top) != 0)
+-        return -1;
++    /* Identity IOVAs, populated only for the current CL dispatch. */
+     _mmu_pt[0] = 0; /* address zero is special throughout V3D */
+     __asm__ __volatile__("dsb sy");
+     return g2d_mmu_program();
+@@ -797,12 +697,7 @@
+          (uint32_t)hub[V3D_MMU_CTL / 4],
+          (uint32_t)hub[V3D_MMUC_CONTROL / 4], _mmu_debug_info,
+          _mmu_va_width, 30u + ((_mmu_debug_info >> 8) & 0xfu));
+-    slog("g2d: V3D IOVA map dma=0x%x%08x-0x%x%08x "
+-         "ram=0x%x%08x-0x%x%08x\r\n",
+-         (uint32_t)(_ram_dma_base >> 32), (uint32_t)_ram_dma_base,
+-         (uint32_t)(_ram_dma_top >> 32), (uint32_t)_ram_dma_top,
+-         (uint32_t)(_ram_alloc_base >> 32), (uint32_t)_ram_alloc_base,
+-         (uint32_t)(_ram_alloc_top >> 32), (uint32_t)_ram_alloc_top);
++    klog("P35 MMU pt=%08x ctl=%08x debug=%08x\n", (uint32_t)_mmu_pt_p, ctl, _mmu_debug_info);
+     return 0;
+ }
+
+@@ -1011,23 +906,27 @@
+ static uint32_t _csd_irq_miss_run;            /* consecutive silent completions */
+ #define CSD_IRQ_TOKEN ((ewokos_addr_t)(uintptr_t)&_csd_irq_seq)
+
++/* ISR publishes only after device W1C and readback, then notifies the waiter.
++ * No logging lock in interrupt context. The worker reports the captured values. */
++static volatile uint32_t p35_ack, p35_after, p35_irq, p35_ticket, p35_active;
++static volatile int32_t p35_woken;
++static uint32_t p35_next;
+ static void g2d_csd_irq(uint32_t irq, ewokos_addr_t data)
+ {
+     volatile uint32_t *core = v3d_core();
+     uint32_t sts = core[INT_STS / 4];
+-    int32_t waiter;
+-
+-    (void)irq;
+-    (void)data;
+-    if (sts != 0)
+-        core[INT_CLR / 4] = sts;      /* ack all: drop the level line */
+-    if (!(sts & INT_CSD_DONE))
+-        return;
+-    _csd_irq_seq++;
+-    __asm__ __volatile__("dmb ish" ::: "memory");
+-    waiter = _csd_irq_waiter;
+-    if (waiter >= 0)
+-        proc_wakeup_by(waiter, CSD_IRQ_TOKEN);
++    if (sts) core[INT_CLR / 4] = sts;
++    __asm__ __volatile__("dsb sy" ::: "memory");
++    if (irq != V3D_CORE0_IRQ || !(sts & INT_CSD_DONE)) return;
++    int32_t waiter = _csd_irq_waiter;
++    if (waiter < 0 || !p35_active) return;
++    p35_ack = sts;
++    p35_irq = irq;
++    p35_after = core[INT_STS / 4];
++    p35_ticket = p35_active;
++    p35_woken = waiter;
++    __atomic_add_fetch(&_csd_irq_seq, 1u, __ATOMIC_RELEASE);
++    proc_wakeup_by(waiter, CSD_IRQ_TOKEN);
+ }
+
+ static void g2d_csd_irq_init(void)
+@@ -1044,7 +943,7 @@
+         slog("g2d: V3D CSD_DONE irq %u armed (msk=0x%x)\r\n",
+              (uint32_t)V3D_CORE0_IRQ, (uint32_t)core[INT_MSK_STS / 4]);
+     } else {
+-        slog("g2d: V3D CSD_DONE irq %u unavailable, polling\r\n",
++        slog("g2d: V3D CSD_DONE irq %u unavailable, strict mode disabled dispatch\r\n",
+              (uint32_t)V3D_CORE0_IRQ);
+     }
+ }
+@@ -1098,27 +997,6 @@
+         return -1;
+     }
+     return 0;
+-}
+-
+-/* CFG4 retirement test.  On-device capture (rev 10) showed a lost CSD_DONE
+- * irq leaving current4=0x0 with current5/6 matching the job, which suggests
+- * 0 (not the older-silicon ~0u underflow assumption) is the drained value.
+- * The 0u variant is REVERTED pending A/B: with it, q8_0_gemv N=130 (the
+- * first 2-workgroup + register-spill dispatch in kuda_vec_add) deterministically
+- * reads back zeros while the same test passes with ~0u, so the 0u accept is
+- * somehow completing dispatches that never ran.  The identity test is only
+- * sound while every launch carries a distinct CFG6: the kuda client rotates
+- * its uniform canvas per launch for exactly this reason. */
+-static int g2d_csd_retired(const uint32_t cfg[8])
+-{
+-    volatile uint32_t *core = v3d_core();
+-    uint32_t current5 = core[CSD_CURRENT_CFG5 / 4];
+-    uint32_t mask = ~V3D_CSD_CFG5_PROPAGATE_NANS;
+-
+-    return (core[CSD_STATUS / 4] & CSD_STATUS_BUSY_MASK) == 0 &&
+-           core[CSD_CURRENT_CFG4 / 4] == ~0u &&
+-           (current5 & mask) == (cfg[5] & mask) &&
+-           core[CSD_CURRENT_CFG6 / 4] == cfg[6];
+ }
+
+ int v3d_g2d_irq_enabled(void)
+@@ -1152,31 +1030,19 @@
+         _ram_alloc_top = V3D_MMU_ADDR_LIMIT;
+     _dma_v_base = si.sys_dma.v_base;
+     _dma_v_size = si.sys_dma.size;
+-    /* Dedicated device-window VAs: framebuffer.c fb_adopt() places the
+-     * scanout mapping at sys_dma.v_base+size in its own process; never
+-     * reuse that same VA range here. Overlapping dynamic VA slots across
+-     * processes are tolerable only while every switch reliably drops
+-     * stale TLB state (see __set_translation_table_base), so keep well
+-     * clear regardless: take a 64MB gap above the fb slot. */
+-#define G2D_DEV_VA_FB_GAP  (64u*1024u*1024u)
+-    dev_va = si.sys_dma.v_base + si.sys_dma.size + G2D_DEV_VA_FB_GAP;
+-    if (syscall3(SYS_MEM_MAP, dev_va, V3D_PHY_BASE, V3D_MAP_SIZE) != dev_va)
++    /* QEMU virt board contract. No Pi PM or firmware mailbox here. */
++    if (syscall0(0x353) != 1) {
++        klog("P35 DT absent or invalid, no V3D MMIO\n");
+         return -1;
+-    if (syscall3(SYS_MEM_MAP, dev_va + V3D_MAP_SIZE,
+-                 PM_PHY_BASE, PM_MAP_SIZE) != dev_va + V3D_MAP_SIZE)
+-        return -1;
++    }
++    klog("P35 DT present coherent reg=b000000 spi=249,250\n");
++    dev_va = mmio_map_offset(V3D_PHY_BASE - si.mmio.phy_base, V3D_MAP_SIZE);
++    if (!dev_va) { klog("P35 map denied\n"); return -1; }
+     _v3d = (volatile uint32_t *)(uintptr_t)dev_va;
+-    _pm = (volatile uint32_t *)(uintptr_t)(dev_va + V3D_MAP_SIZE);
+-
+-    if (!g2d_probe())
+-        return -1;
+-
+-    /* Clock setup is optional: keep the GPU usable at the firmware's
+-     * current rate if the property mailbox is unavailable. */
+-    g2d_clock_set_max();
+-
+-    /* CSD staging in physically-contiguous dma memory (NOCACHE, so the
+-     * QPU sees the writes without ARM cache maintenance).  Kernels are
++    klog("P35 probe pa=0b000000 irq=281\n");
++    if (!g2d_probe()) { klog("P35 absent VHUB\n"); return -1; }
++
++    /* CSD staging in physically-contiguous coherent virt DMA. Kernels are
+      * loaded once here; dispatches only refresh uniforms. */
+     _ksrc[KERN_FILL] = g2d_qpu_argb_fill; _ksrc_n[KERN_FILL] = g2d_qpu_argb_fill_n;
+     _ksrc[KERN_BLIT] = g2d_qpu_argb_blit; _ksrc_n[KERN_BLIT] = g2d_qpu_argb_blit_n;
+@@ -1234,6 +1100,7 @@
+         uint32_t qpus_per_slice = (ident1 >> 8) & 0xfu;
+         uint32_t detected = nslc * qpus_per_slice;
+
++        if (ident1 != 0x1431u || ident3 != 0xa10u) return -1;
+         _trailing_l2t_quirk = iprev == 10u;
+         if (nslc != 0 && nslc <= 16u)
+             _num_slices = (int)nslc;
+@@ -1250,6 +1117,8 @@
+     }
+     g2d_l2c_enable();
+     g2d_csd_irq_init();
++    if (!_csd_irq_on) { klog("P35 irq registration failed\n"); return -1; }
++    klog("P35 ready core=281 irq=strict\n");
+
+     _ok = 1;
+     return 0;
+@@ -1864,8 +1733,6 @@
+     uint32_t num_wgs, wgs_per_sg, batches_per_sg, whole_sgs, rem_wgs;
+     uint32_t num_batches;
+     uint32_t tag;
+-    int use_irq, done, seen_busy;
+-    int waited = 0;
+     int ret;
+     uint64_t t0, t1, t2;
+     uint64_t budget_ns;
+@@ -2020,143 +1887,62 @@
+         ret = 1;
+         goto out;
+     }
+-    use_irq = (flags & V3D_G2D_POLL_IRQ) != 0 && _csd_irq_on;
+-    if (use_irq) {
+-        seq0 = _csd_irq_seq;
+-        _csd_irq_waiter = thread_get_id();
+-        __asm__ __volatile__("dsb sy" ::: "memory");
+-        v3d_core()[INT_MSK_CLR / 4] = INT_CSD_DONE;
+-    }
++    if (!_csd_irq_on || !(flags & V3D_G2D_POLL_IRQ)) {
++        ret = 1;
++        goto out;
++    }
++    seq0 = __atomic_load_n(&_csd_irq_seq, __ATOMIC_ACQUIRE);
++    int32_t worker = thread_get_id();
++    _csd_irq_waiter = worker;
++    p35_woken = -1;
++    p35_ticket = 0;
++    p35_active = ++p35_next;
++    __asm__ __volatile__("dsb sy" ::: "memory");
++#ifdef P35_MASK_TEST
++    /* Separate negative image only. Preserve the raw done latch but suppress IRQ. */
++    v3d_core()[INT_MSK_SET / 4] = INT_CSD_DONE;
++#else
++    v3d_core()[INT_MSK_CLR / 4] = INT_CSD_DONE;
++#endif
+     for (i = 1; i <= 7; i++)
+         csd[i] = cfg[i];
+     __asm__ __volatile__("dsb sy" ::: "memory");
+-    csd[0] = cfg[0];            /* sole CFG0 write starts the dispatch */
++    csd[0] = cfg[0];
+     __asm__ __volatile__("dsb sy" ::: "memory");
+-
+-    done = 0;
+-    seen_busy = 0;
+-    if (use_irq) {
+-        uint64_t deadline = t1 + budget_ns;
+-        uint64_t accept_until = g2d_now_ns() + CSD_ACCEPT_SPIN_NS;
+-        int missed = 0;
+-
+-        for (;;) {
+-            uint32_t status;
+-            if (_csd_irq_seq != seq0) {
+-                done = 1;
+-                break;
+-            }
+-            if (v3d_core()[INT_STS / 4] & INT_CSD_DONE) {
+-                done = 1;
+-                /* Only a latch observed AFTER a real park counts as a lost
+-                 * interrupt: during the pre-park accept-spin the handler has
+-                 * not had a slice to run yet, so a short job's latch is a
+-                 * normal in-flight delivery, not evidence the INTID/routing
+-                 * is broken.  Counting it here let a stream of fast compute
+-                 * jobs (OpenCL) trip CSD_IRQ_MISS_MAX and retire the SHARED
+-                 * CSD_DONE irq for good, dropping every later GLES/2D
+-                 * dispatch to the paced poll path. */
+-                missed = waited;
+-                break;
+-            }
+-            status = v3d_core()[CSD_STATUS / 4];
+-            if (status & CSD_STATUS_BUSY_MASK)
+-                seen_busy = 1;
+-            else if (seen_busy || (waited && g2d_csd_retired(cfg))) {
+-                /* Idle alone is not completion evidence: before the first busy
+-                 * observation it can mean that CFG0 has not been accepted yet.
+-                 * A busy->idle transition, or the retired-batch/current-job
+-                 * signature after a real wait, is required without an irq.
+-                 * As with the latch above, a busy->idle caught inside the
+-                 * accept-spin (waited == 0) is a fast completion the handler
+-                 * simply had not been scheduled to report yet, so it must not
+-                 * advance the shared irq-retirement counter. */
+-                done = 1;
+-                missed = waited;
+-                break;
+-            }
+-            if (!seen_busy && !waited && g2d_now_ns() < accept_until) {
+-                /* Do not sleep through the launch-acceptance edge.  A large
+-                 * job would otherwise finish its first batches (or the whole
+-                 * dispatch) before the first status sample after the slice. */
+-                g2d_poll_hint();
+-                continue;
+-            }
+-            if (g2d_now_ns() >= deadline)
+-                break;
+-            proc_block_timeout(CSD_IRQ_TOKEN, CSD_IRQ_WAIT_SLICE_US);
+-            waited = 1;
+-        }
+-        _csd_irq_waiter = -1;
+-        v3d_core()[INT_MSK_SET / 4] = INT_CSD_DONE;
+-        _stats.irq_waits++;
+-        if (missed) {
+-            _stats.irq_miss++;
+-            if (++_csd_irq_miss_run >= CSD_IRQ_MISS_MAX)
+-                g2d_csd_irq_off();
+-        } else if (done) {
+-            _csd_irq_miss_run = 0;
+-        }
+-    } else {
+-        uint64_t start = g2d_now_ns();
+-        for (;;) {
+-            uint32_t status;
+-            if (v3d_core()[INT_STS / 4] & INT_CSD_DONE) {
+-                done = 1;
+-                break;
+-            }
+-            status = v3d_core()[CSD_STATUS / 4];
+-            if (status & CSD_STATUS_BUSY_MASK)
+-                seen_busy = 1;
+-            else if (seen_busy) {
+-                done = 1;
+-                break;
+-            }
+-            uint64_t elapsed = g2d_now_ns() - start;
+-            if (elapsed >= budget_ns)
+-                break;
+-            if ((flags & V3D_G2D_POLL_YIELD) || elapsed >= 50000ull)
+-                usleep(500);
+-            else
+-                g2d_poll_hint();
+-        }
+-    }
++    /* The kernel can return early for a pending foreign token. Re-arm for
++     * the remaining deadline in that case. Only the ISR sequence succeeds. */
++    uint32_t parks=0;
++    uint64_t until=g2d_now_ns()+budget_ns;
++    do {
++        uint64_t now=g2d_now_ns();
++        if (now>=until) break;
++        proc_block_timeout(CSD_IRQ_TOKEN, (uint32_t)((until-now+999u)/1000u));
++        ++parks;
++    } while (__atomic_load_n(&_csd_irq_seq,__ATOMIC_ACQUIRE)==seq0);
++    v3d_core()[INT_MSK_SET / 4] = INT_CSD_DONE;
++    __asm__ __volatile__("dsb sy" ::: "memory");
++    _csd_irq_waiter = -1;
++    p35_active = 0;
+     t2 = g2d_now_ns();
+     _stats.exec_ns += t2 - t1;
+     _stats.tag_exec_ns[tag] += t2 - t1;
+-    if (!done) {
+-        uint32_t status = v3d_core()[CSD_STATUS / 4];
+-        v3d_core()[INT_CLR / 4] = INT_CSD_DONE;
+-        if ((status & CSD_STATUS_BUSY_MASK) == 0 &&
+-            (seen_busy || g2d_csd_retired(cfg))) {
+-            /* CSD_DONE is only a notification; busy->idle or the hardware's
+-             * retired-batch/current-job signature is the completion authority
+-             * when the IRQ was lost. */
+-            slog("g2d: compute CSD_DONE missing; queue idle status=0x%x\r\n",
+-                 status);
+-            done = 1;
+-        } else {
+-            slog("g2d: compute CSD timeout wg=%ux%ux%u size=%u batches=%u "
+-                 "code=0x%x unif=0x%x status=0x%x busy=%d waited=%d "
+-                 "current4=0x%x current5=0x%x current6=0x%x id0=0x%x id1=0x%x\r\n",
+-                 job->wg_count[0], job->wg_count[1], job->wg_count[2],
+-                 job->wg_size, num_batches, job->code_iova, job->unif_iova,
+-                 status, seen_busy, waited,
+-                 (uint32_t)v3d_core()[CSD_CURRENT_CFG4 / 4],
+-                 (uint32_t)v3d_core()[CSD_CURRENT_CFG5 / 4],
+-                 (uint32_t)v3d_core()[CSD_CURRENT_CFG6 / 4],
+-                 (uint32_t)v3d_core()[CSD_CURRENT_ID0 / 4],
+-                 (uint32_t)v3d_core()[CSD_CURRENT_ID1 / 4]);
+-            (void)g2d_mmu_check_fault(-1, 0, (int)num_batches);
+-            if ((flags & V3D_G2D_FAILURE_LOCAL) == 0 &&
+-                (status & CSD_STATUS_BUSY_MASK) != 0)
+-                (void)v3d_g2d_recover("compute CSD timeout");
+-            _stats.timeouts++;
+-            ret = 1;
+-            goto out;
+-        }
+-    }
+-    v3d_core()[INT_CLR / 4] = INT_CSD_DONE;
++    _stats.irq_waits++;
++    uint32_t seq = __atomic_load_n(&_csd_irq_seq, __ATOMIC_ACQUIRE);
++    klog("P35 submit=%u cfg=%08x,%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
++         p35_next,cfg[0],cfg[1],cfg[2],cfg[3],cfg[4],cfg[5],cfg[6],cfg[7]);
++    if (seq != seq0 + 1 || p35_ticket != p35_next || p35_woken != worker ||
++        !(p35_ack & INT_CSD_DONE) || (p35_after & INT_CSD_DONE)) {
++        klog("P35 FAIL id=%u seq=%u->%u sts=%x busy=%x mask=%x parks=%u\n",
++            p35_next,seq0,seq,v3d_core()[INT_STS/4],v3d_core()[CSD_STATUS/4],
++            v3d_core()[INT_MSK_STS/4],parks);
++        (void)g2d_mmu_check_fault(-1,0,num_batches);
++        v3d_g2d_mark_wedged("strict IRQ failure");
++        _stats.timeouts++;
++        ret = 1;
++        goto out;
++    }
++    klog("P35 isr=%u irq=%u seq=%u->%u w1c=%08x after=%08x waiter=%d wake=%d parks=%u\n",
++        p35_ticket,p35_irq,seq0,seq,p35_ack,p35_after,worker,p35_woken,parks);
+
+     if (flags & V3D_G2D_MAINT_POST) {
+         if (job->dst_phy != 0 && job->dst_span != 0) {
+@@ -2294,3 +2080,23 @@
+     g2d_run_unlock();
+     return 0;
+ }
++
++/* Called with the existing recursive CSD run lock. A job grants only
++ * page-rounded live buffers. Private stages and code are GPU read-only. */
++int p35_grant(uint32_t pa, uint32_t n, int writable) {
++    uint64_t end = (uint64_t)pa + n;
++    if (!_ok || _wedged || !pa || !n || end > (1ull<<32) ||
++            !v3d_g2d_phy_valid(pa,n)) return -1;
++    uint32_t first = pa & ~4095u;
++    if (g2d_mmu_map_range(first, end) != 0) return -1;
++    if (!writable)
++        for (uint32_t i=first>>12; i<(end+4095u)>>12; i++)
++            _mmu_pt[i] &= ~V3D_MMU_PTE_WRITEABLE;
++    return 0;
++}
++
++int p35_commit(int clear) {
++    if (clear) memset(_mmu_pt, 0, V3D_MMU_PT_BYTES);
++    __asm__ __volatile__("dsb sy" ::: "memory");
++    return g2d_mmu_program();
++}
+--- a/hardwares/raspi5/system/libs/videocore/src/vc_cl.c
++++ b/hardwares/raspi5/system/libs/videocore/src/vc_cl.c
+@@ -197,7 +197,7 @@
+
+     /* V3D_3D_* and VC_CL_* tri-states are value-identical. */
+     return v3d_3d_cl_dispatch(handle, wg_count, wg_size,
+-                              ssbo_iova, num_args, unif, num_uniforms,
++                              ssbo_iova, arg_size, num_args, unif, num_uniforms,
+                               hull_lo, hull_lo ? (hull_hi - hull_lo) : 0u);
+ }
+
+--- a/kernel/kernel/src/mm/dma.c
++++ b/kernel/kernel/src/mm/dma.c
+@@ -5,10 +5,13 @@
+ #include <kernel/hw_info.h>
+ #include <kernel/system.h>
+ #include <stddef.h>
++#include <kstring.h>
+
+ typedef struct st_dma {
+     int32_t  pid;
+     uint32_t pins;
++    uint32_t requested, exported;
++    int32_t borrower;
+     uint32_t size;
+     ewokos_addr_t base;
+     struct st_dma* next;
+@@ -201,6 +204,7 @@
+ }
+
+ ewokos_addr_t dma_alloc(int32_t pid, uint32_t size) {
++    uint32_t requested = size;
+     size = ALIGN_UP(size, PAGE_SIZE);
+     if(size == 0)
+         return 0;
+@@ -222,6 +226,7 @@
+     /* No cached alias may survive while DMA owns the run: flip the
+      * direct map to the NOCACHE DMA attribute. */
+     dma_pages_set_attr(paddr, size / PAGE_SIZE, PTE_ATTR_SYS_DMA);
++    n->requested = requested;
+     n->base = paddr;
+     n->pid = pid;
+     n->next = _dma.head;
+@@ -249,4 +254,49 @@
+
+ ewokos_addr_t dma_v_addr(ewokos_addr_t phy_addr) {
+     return phy_addr - _dma.phy_base + _dma.v_base;
+-}
+\ No newline at end of file
++}
++/* P3.5 opt-in, whole private run. Existing dma_pin/free remain the
++ * lifetime authority. All calls execute under the normal kernel lock. */
++int p35_export(int pid, ewokos_addr_t va, uint32_t length) {
++    for (dma_t *d=_dma.head; d; d=d->next) {
++        if (d->pid==pid && va==dma_v_addr(d->base) && length &&
++            length<=d->requested && !d->pins) {
++            d->exported=length;
++            return 1;
++        }
++    }
++    return 0;
++}
++
++ewokos_addr_t p35_borrow(int server, int owner, ewokos_addr_t va,
++                        uint32_t length, ewokos_addr_t copy_pa) {
++    if (server<=0 || owner<=0 || owner==server || !length ||
++        (va&3u) || length>(16u<<20)) return 0;
++    for (dma_t *d=_dma.head; d; d=d->next) {
++        ewokos_addr_t base=dma_v_addr(d->base);
++        if (d->pid!=owner || !d->exported || va<base ||
++            va-base>=d->exported || length>d->exported-(va-base)) continue;
++        uint32_t offset=(uint32_t)(va-base);
++        if (copy_pa) {
++            /* A bounded snapshot of the CPU-consumed program/argument
++             * metadata into g2dd's own DMA run. Both aliases are virt WB. */
++            if (dma_size(server,copy_pa)<length) return 0;
++            memcpy((void*)P2V(copy_pa),(const void*)P2V(d->base+offset),length);
++            return copy_pa;
++        }
++        if (d->borrower || dma_pin(owner,d->base,offset+length)) return 0;
++        d->borrower=server;
++        return d->base+offset;
++    }
++    return 0;
++}
++
++int p35_return(int server, ewokos_addr_t pa) {
++    for (dma_t *d=_dma.head; d; d=d->next) {
++        if (d->borrower==server && pa>=d->base && pa-d->base<d->exported) {
++            d->borrower=0;
++            return dma_unpin(d->base)==0;
++        }
++    }
++    return 0;
++}
+--- a/kernel/kernel/src/mm/shm.c
++++ b/kernel/kernel/src/mm/shm.c
+@@ -44,5 +44,6 @@
+     int32_t id;
+     int32_t key;
+     ewokos_addr_t addr; //memory block base address
++    uint32_t requested; /* original shmget extent, before page rounding */
+     uint32_t pages; //memory pages
+     uint32_t used; //used or free
+@@ -238,6 +239,7 @@
+        round-up below from wrapping a huge size down to a tiny one */
+     if(size == 0 || size > SHM_MAX_SIZE)
+         return -1;
++    uint32_t requested = size;
+     bool fresh = false;
+     size = ALIGN_UP(size, 32);
+     ewokos_addr_t addr = shmem_tail;
+@@ -321,6 +323,7 @@
+         }
+         return -1;
+     }
++    i->requested = requested;
+     i->pages = pages;
+
+     if(addr == shmem_tail)
+@@ -794,3 +797,21 @@
+     shm_unlock();
+     return ret;
+ }
++
++/* Isolated virt compute guest. Called under kernel_lock from the g2dd
++ * capability gate, after ordinary shmat and bounds checks. */
++int p35_shm_owned(int id, int sender, ewokos_addr_t physical, uint32_t bytes) {
++    int ok = 0;
++    proc_t *peer = proc_get_proc(proc_get(sender));
++    if (!peer) return 0;
++    shm_lock();
++    share_mem_t *it = shm_item_by_id(id);
++    if (it && it->used && it->nocache && it->phy_base == physical &&
++        bytes && bytes <= it->requested &&
++        it->owner_pid > 0 && it->owner_pid == peer->info.pid) {
++        for (uint32_t i = 0; i < SHM_MAX; i++)
++            if (peer->space->shms[i] == id) { ok = 1; break; }
++    }
++    shm_unlock();
++    return ok;
++}
+--- a/kernel/kernel/src/svc.c
++++ b/kernel/kernel/src/svc.c
+@@ -1016,7 +1016,13 @@
+         if(!proc_cap_check_proc(cproc, pid, CAP_W))
+             return -1;
+     }
++    /* Diagnostic for this guest's actual GIC-to-ISR-to-worker path. */
++    int p35 = token && cproc->space->interrupt.state == INTR_STATE_WORKING &&
++        proc_cap_check_irq(cproc,281,CAP_W) && proc_cap_check_frame(cproc,0x0b000000,0x40000,CAP_W);
++    int blocked = p35 && proc->info.state==BLOCK && proc->block_by==token;
+     proc_wakeup_by(proc, token);
++    if (p35) printf("P35 kernel wake=%d blocked=%d released=%d\n",
++                    pid,blocked,blocked && proc->info.state!=BLOCK);
+     return 0;
+ }
+
+@@ -1338,6 +1344,51 @@
+     case SYS_PROC_SHM_CTRL:
+         ctx->gpr[0] = sys_shm_ctrl(arg0, arg1);
+         return;
++    /* Private ABI outside SYS_CALL_NUM, so the existing sys_state layout stays intact. */
++    case 0x353: {
++        extern volatile int p35_present;
++        /* This BSP's start.o is linked at the physical boot alias. */
++        ctx->gpr[0] = *(volatile int *)(KERNEL_BASE +
++            ((ewokos_addr_t)&p35_present - 0x40000000ull)) == 1;
++        return;
++    }
++    case 0x355: { /* voluntary client export, exact allocation base */
++        extern int p35_export(int, ewokos_addr_t, uint32_t);
++        proc_t *peer=proc_get_proc(get_current_proc());
++        ctx->gpr[0]=peer && proc_cap_has(peer,CAP_DMA,CAP_W) &&
++            arg1<=UINT32_MAX && p35_export(peer->info.pid,arg0,arg1);
++        return;
++    }
++    case 0x351: /* pin an exported SSBO */
++    case 0x352: /* return one loan */
++    case 0x354: { /* snapshot metadata, high dword is server-owned destination */
++        extern ewokos_addr_t p35_borrow(int,int,ewokos_addr_t,uint32_t,ewokos_addr_t);
++        extern int p35_return(int,ewokos_addr_t);
++        proc_t *server=proc_get_proc(get_current_proc());
++        ctx->gpr[0]=0;
++        if (!server || !proc_cap_has(server,CAP_DMA,CAP_W) ||
++            !proc_cap_check_frame(server,0x0b000000,0x40000,CAP_W) ||
++            !proc_cap_check_irq(server,281,CAP_W)) return;
++        if (code==0x352) {
++            ctx->gpr[0]=p35_return(server->info.pid,arg0);
++            return;
++        }
++        proc_t *peer=proc_get_proc(proc_get((int)arg0));
++        if (!peer || !proc_cap_has(peer,CAP_DMA,CAP_W) ||
++            ((code==0x354) != ((arg2>>32)!=0))) return;
++        ctx->gpr[0]=p35_borrow(server->info.pid,peer->info.pid,arg1,
++            (uint32_t)arg2,arg2>>32);
++        return;
++    }
++    case 0x350: {
++        extern int p35_shm_owned(int, int, ewokos_addr_t, uint32_t);
++        proc_t *d = proc_get_proc(get_current_proc());
++        ctx->gpr[0] = d && proc_cap_has(d, CAP_DMA, CAP_W) &&
++            proc_cap_check_frame(d, 0x0b000000, 0x40000, CAP_W) &&
++            proc_cap_check_irq(d, 281, CAP_W) &&
++            p35_shm_owned((int)arg0, (int)arg1, (uint32_t)arg2, arg2>>32);
++        return;
++    }
+     case SYS_SHM_PHY_ADDR:
+         ctx->gpr[0] = sys_shm_phy(arg0, (ewokos_addr_t)arg1);
+         return;
+--- a/porting.qemu/kernel/bsp/early_hooks.S
++++ b/porting.qemu/kernel/bsp/early_hooks.S
+@@ -25,6 +25,7 @@
+     .global arch_boot_entry
+     .type arch_boot_entry, %function
+ arch_boot_entry:
++    mov x21, x0  /* preserve boot DTB */
+     mrs x0, mpidr_el1
+     ubfx x1, x0, #8, #8        /* Aff1 */
+     and x0, x0, #0xFF          /* Aff0 */
+@@ -43,3 +44,12 @@
+     add x0, x0, x1, lsl #4
+     ret
+     .size arch_core_id, . - arch_core_id
++
++    .section ".init"
++    .align 3
++    .global arch_boot_primary_pre_mmu
++    .type arch_boot_primary_pre_mmu, %function
++arch_boot_primary_pre_mmu:
++    mov x0, x21
++    b p35_tree
++    .size arch_boot_primary_pre_mmu, . - arch_boot_primary_pre_mmu
+--- a/porting.qemu/kernel/bsp/start.c
++++ b/porting.qemu/kernel/bsp/start.c
+@@ -85,3 +85,64 @@
+     set_boot_pgt(MMIO_BASE,   0x8000000,  256*MB, 1);
+     load_boot_pgt((uint64_t)startup_page_dir);
+ }
++
++#if defined(__aarch64__)
++/* Preserve the actual boot x0 until a primary stack exists. The setup hooks
++ * run in the physical alias, before zeroing BSS and before RAM allocation. */
++volatile int p35_present __attribute__((section(".data"),visibility("hidden"))) = -1;
++static uint32_t be(const uint8_t *p) {
++    return ((uint32_t)p[0]<<24) | ((uint32_t)p[1]<<16) | ((uint32_t)p[2]<<8) | p[3];
++}
++static int match(const uint8_t *p, uint32_t n, const char *key) {
++    while(n && *key && *p == (uint8_t)*key) { ++p; ++key; --n; }
++    return n && !*key && !*p;
++}
++/* Accept only the opt-in direct child of this 64-bit virt board. */
++void p35_tree(const uint8_t *f) {
++    p35_present=0;
++    if ((uintptr_t)f<0x40000000UL || (uintptr_t)f>0xbff00000UL ||
++        be(f)!=0xd00dfeed) return;
++    uint32_t n=be(f+4), pos=be(f+8), str=be(f+12);
++    uint32_t strings=be(f+32), bytes=be(f+36);
++    if (n<40 || n>0x100000 || pos>n || bytes>n-pos ||
++        str>n || strings>n-str) return;
++    uint32_t end=pos+bytes, depth=0, found=0, valid=0, mask=0;
++    while(pos+4<=end) {
++        uint32_t tag=be(f+pos);
++        pos+=4;
++        if(tag==1) {
++            ++depth;
++            if(depth==2) {
++                found=match(f+pos,end-pos,"v3d@b000000");
++                valid=1; mask=0;
++            }
++            while(pos<end && f[pos]) ++pos;
++            if(pos==end) return;
++            pos=(pos+4)&~3u;
++        } else if(tag==2) {
++            if(!depth) return;
++            if(depth==2 && found && valid && mask==15) { p35_present=1; return; }
++            --depth;
++        } else if(tag==3) {
++            if(pos+8>end) return;
++            uint32_t len=be(f+pos), key=be(f+pos+4);
++            pos+=8;
++            if(len>end-pos || key>=strings) return;
++            if(depth==2 && found) {
++                const uint8_t *name=f+str+key, *v=f+pos;
++                uint32_t left=strings-key;
++                if(match(name,left,"status"))
++                    valid=valid && (match(v,len,"okay") || match(v,len,"ok"));
++                if(match(name,left,"compatible") && match(v,len,"gemu,v3d-7.1")) mask|=1;
++                if(match(name,left,"reg") && len==16 && !be(v) &&
++                   be(v+4)==0x0b000000 && !be(v+8) && be(v+12)==0x40000) mask|=2;
++                if(match(name,left,"interrupts") && len==24 && !be(v) &&
++                   be(v+4)==249 && be(v+8)==4 && !be(v+12) &&
++                   be(v+16)==250 && be(v+20)==4) mask|=4;
++                if(match(name,left,"dma-coherent") && !len) mask|=8;
++            }
++            pos=(pos+len+3)&~3u;
++        } else if(tag!=4) return;
++    }
++}
++#endif
+--- a/porting.qemu/system/etc/basic/cap.json
++++ b/porting.qemu/system/etc/basic/cap.json
+@@ -78,8 +78,14 @@
+             {"type":"dma", "block":0, "rights":"rw"}
+         ]},
+
+-        { "cmd": "/drivers/virt/g2dd", "desc": "2d blit engine: peer-maps client dma canvases", "caps": [
++        { "cmd": "/drivers/virt/g2dd", "desc": "virt V3D compute", "caps": [
++            {"type":"frame", "paddr":"0x0b000000", "size":"0x00040000", "rights":"rw"},
++            {"type":"irq", "irq":[281], "rights":"w"},
+             {"type":"dma", "block":0, "rights":"rw"}
++        ]},
++
++        { "cmd": "/bin/p35kuda", "desc": "isolated KUDA DMA client", "caps": [
++            {"type":"dma", "block":0, "rights":"w"}
+         ]},
+
+         { "cmd": "/bin/dmatest", "desc": "big-block dma allocation test (3.7GB single run)", "caps": [
+--- a/porting.qemu/system/etc/basic/init.rd
++++ b/porting.qemu/system/etc/basic/init.rd
+@@ -6,6 +6,7 @@
+ @/bin/ipcserv /drivers/ramfsd          /tmp
+ @/bin/ipcserv /drivers/nulld           /dev/null
+
++@/bin/ipcserv /drivers/virt/g2dd /dev/g2d
+ @/bin/ipcserv /sbin/sessiond
+ @/bin/ipcserv /sbin/sudod
+ @/bin/bgrun /sbin/cron
+--- a/porting.qemu/system/libs/bsp/src/bsp_g2d.c
++++ b/porting.qemu/system/libs/bsp/src/bsp_g2d.c
+@@ -0,0 +1,2 @@
++#include <stdio.h>
++#include <string.h>
+@@ -19 +21,3 @@
+-/* software back end has no V3D engine to report a version for */
++/* The CL initializer has checked the boot DT, VHUB, revision, MMU and GIC. */
++extern int v3d_g2d_wedged(void);
++int p35_cl_live;
+@@ -21 +25 @@
+-	return 0;
++    return p35_cl_live ? 71u : 0u;
+@@ -24,0 +29,5 @@
++    if (argc && strcmp(argv[0],"stat")==0) {
++        snprintf(buf,len,"V3D %s\n",v3d_g2d_wedged() ? "wedged" :
++                p35_cl_live ? "7.1 strict-IRQ" : "unavailable");
++        return 0;
++    }
+--- a/system/gui/drivers/g2dd/g2dd.c
++++ b/system/gui/drivers/g2dd/g2dd.c
+@@ -17,0 +18 @@
++#include <ewoksys/dma.h>
+@@ -301 +302 @@
+-static int32_t _g2d_cache_enabled = 1;
++static int32_t _g2d_cache_enabled = 0;
+@@ -692,0 +694,9 @@
++    if (at && at->dma==3) {
++        int ok=(int)syscall1(0x352,at->phy);
++        klog("P35 unpin pa=%08x ok=%d\n",(uint32_t)at->phy,ok);
++        return;
++    }
++    if (at && at->dma==4) {
++        dma_free((ewokos_addr_t)at->buffer);
++        return;
++    }
+@@ -2196,0 +2207,40 @@
++/* IPC sender is supplied by vdevice, never by the request payload. */
++static int p35_attach(const g2d_canvas_t *c, g2d_attached_t *at, int sender, int sub) {
++    if (c->size > (16u<<20) || !c->size || !c->w || c->h != 1 || c->w > c->size/4)
++        return -1;
++    if (c->dma == 1) {
++        if (!c->addr || (c->addr&3) || c->phy || c->shm_id || (c->size&3)) return -1;
++        memset(at,0,sizeof(*at));
++        at->size=c->size; at->width=c->w; at->height=c->h;
++        if (sub) {
++            at->phy=syscall3(0x351,sender,c->addr,c->size);
++            if (!at->phy || at->phy>UINT32_MAX) return -1;
++            /* No CPU pointer or peer remap for SSBO. GPU gets pinned pages. */
++            at->dma=3;
++            klog("P35 pin owner=%d pa=%08x bytes=%u\n",sender,(uint32_t)at->phy,at->size);
++        } else {
++            ewokos_addr_t local=dma_alloc(c->size);
++            if (!local) return -1;
++            at->phy=dma_phy_addr(local);
++            if (!at->phy || at->phy>UINT32_MAX ||
++                syscall3(0x354,sender,c->addr,((uint64_t)at->phy<<32)|c->size)!=at->phy) {
++                dma_free(local);
++                return -1;
++            }
++            at->buffer=(uint32_t*)local;
++            at->dma=4;
++        }
++        return 0;
++    }
++    if (c->dma != 0 && !(sub && c->dma == 2)) return -1;
++    if (g2d_attach(c,at) != 0) return -1;
++    ewokos_addr_t base = at->phy - (c->dma == 2 ? c->addr : 0);
++    if (!base || base > UINT32_MAX || (c->size & 3u) ||
++        syscall3(0x350,c->shm_id,sender,((uint64_t)c->size << 32) | base) != 1) {
++        klog("P35 rejected shm=%d owner=%d\n",c->shm_id,sender);
++        g2d_detach(at);
++        return -1;
++    }
++    return 0;
++}
++
+@@ -2216 +2266 @@
+-	if(g2d_attach(&req.blob, &blob) != 0) {
++	if(p35_attach(&req.blob, &blob, from_pid, 0) != 0) {
+@@ -2404 +2454 @@
+-	if(req.num_args > G2D_CL_MAX_ARGS) {
++	if(req.num_args > G2D_CL_MAX_ARGS || req.num_uniforms > 64) {
+@@ -2440 +2490 @@
+-		int arc = g2d_attach(&req.args[i], &at[i]);
++		int arc = p35_attach(&req.args[i], &at[i], from_pid, 1);
+@@ -2470 +2520 @@
+-		int urc = g2d_attach(&req.unif, &unif);
++		int urc = p35_attach(&req.unif, &unif, from_pid, 0);
+@@ -2532,0 +2583,2 @@
++    /* After a terminal error retain the live pages until VM reset. */
++    if(ret == G2D_ERR_TIMEOUT || ret == G2D_ERR_MMU_FAULT) return ret;
+@@ -2679,0 +2732,17 @@
++    /* Dedicated compute-only image. Never admit the old peer-map path,
++     * deferred queues, or software drawing as a CL request. Hold one lock
++     * across the program lifetime transition and dispatch. */
++    static pthread_mutex_t p35_gate = PTHREAD_MUTEX_INITIALIZER;
++    extern int v3d_g2d_wedged(void);
++    if (cmd != G2D_DEV_CNTL_GET_VERSION && cmd != G2D_DEV_CNTL_GET_CLOCK &&
++        cmd != G2D_DEV_CNTL_CL_PROGRAM && cmd != G2D_DEV_CNTL_CL_DISPATCH &&
++        cmd != G2D_DEV_CNTL_CL_FINISH && cmd != G2D_DEV_CNTL_CL_PROGRAM_FREE) {
++        PF->clear(ret)->addi(ret,G2D_ERR_NOT_SUPPORTED);
++        return G2D_ERR_NOT_SUPPORTED;
++    }
++    pthread_mutex_lock(&p35_gate);
++    if (v3d_g2d_wedged()) {
++        pthread_mutex_unlock(&p35_gate);
++        PF->clear(ret)->addi(ret,G2D_ERR_TIMEOUT);
++        return G2D_ERR_TIMEOUT;
++    }
+@@ -2777,0 +2847 @@
++    pthread_mutex_unlock(&p35_gate);
+@@ -2825 +2895,3 @@
+-	bsp_cl_init();
++	extern int p35_cl_live;
++    p35_cl_live = bsp_cl_init() == 0;
++    klog("P35 CL ready=%d\n", p35_cl_live);

@@ -8,9 +8,11 @@
 V1 text ------> load -> gemu_dispatch -> v1::decode -> execute
 
 KFAT / KVD7 --> bind --+
-Raw QPU words ---------+-> Program -> run -> decode -> run_group
+Raw QPU words ---------+-> Program -> run -> decode -> Group::advance
 
-.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> run_group
+.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> Group::advance
+
+MMIO -> CFG0 snapshot -> step -> Group::advance -> GPU MMU -> guest DMA
 ```
 
 两种 ISA 的指令字都是 64 位，编码各自独立，共用带范围检查的内存实现和 C 接口错误处理。CLI 显式选择后端，负责生成输入、多轮派发和独立校验。
@@ -32,6 +34,8 @@ Raw QPU words ---------+-> Program -> run -> decode -> run_group
 4. 原始代码或手工绑定的程序运行后打印缓冲区与 `OK`。指定 `--check` 后 CLI 配置已知的参数布局，执行内核并比较全部输出。`chunk_sum` 的**一次调用**顺序处理至多 16 个输入。每组 128 个调用，默认三轮每轮只需一组，共执行 24 个向量。
 
 [P2 设备路径](v3d-p2.zh-CN.md)用独立的队列管理映射。等待 Fence 时，设备从提交时保留的 BO 读取代码和 uniform，再进入同一个 QPU 解释器。
+
+[P3](v3d-p3.zh-CN.md) 复用同一 CSD 解码和工作组调度器。CFG0 仅保存寄存器快照。每次步进都保留当前工作组、波、发射进度和待写 TMU 数据，按需通过页表读取指令和 uniform。最后一次 DMA 写入成功后才锁存完成中断。复位丢弃待写数据并使旧调度令牌失效。
 
 ## 错误边界
 

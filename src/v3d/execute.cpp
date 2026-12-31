@@ -21,6 +21,30 @@ struct Output {
     uint32_t zero = 0, negative = 0, carry = 0;
 };
 
+// A host program has known lengths and is decoded in full before execution.
+// CSD registers contain only addresses. Never read past a branch or thread
+// end to guess the length of a guest stream.
+struct Streams {
+    const Program &program;
+    WordMemory &memory;
+    std::span<const Instruction> code;
+    uint32_t code_va = 0, uniform_va = 0;
+
+    size_t instructions() const { return code.empty() ? 65536 : code.size(); }
+    size_t uniforms() const { return code.empty() ? 16384 : program.uniforms.size(); }
+
+    Instruction fetch(size_t pc, uint64_t &word) const {
+        if (!code.empty()) {
+            word = program.code[pc];
+            return code[pc];
+        }
+        const auto index = uint32_t(pc * 2);
+        word = memory.load(code_va, index);
+        word |= uint64_t(memory.load(code_va, index + 1)) << 32;
+        return decode(word, pc);
+    }
+};
+
 struct Wave {
     Observer observer{};
     gemu_event event{};
@@ -30,6 +54,7 @@ struct Wave {
     unsigned delay = 0, ending = 0, switch_delay = 0;
     bool last_switch = false, done = false, syncing = false;
     size_t barrier_pc = 0;
+    uint64_t barrier_word = 0;
     uint32_t round = 0;
 
     bool waiting() const { return syncing && !switch_delay; }
@@ -53,7 +78,7 @@ struct Wave {
         *trace << '\n';
     }
 
-    void drain(AddressSpace &memory) {
+    void drain(WordMemory &memory) {
         for (const auto &e : stores) {
             memory.store(e.address, 0, e.value);
             emit(e);
@@ -78,9 +103,11 @@ struct Wave {
     std::vector<Vector> data;
     std::deque<Vector> reads;
 
-    uint32_t pop(const Program &p) {
-        if (uniform >= p.uniforms.size()) reject("uniform stream exhausted index=" + std::to_string(uniform));
-        return p.uniforms[uniform++];
+    uint32_t pop(const Streams &streams) {
+        if (uniform >= streams.uniforms())
+            reject("uniform stream exhausted index=" + std::to_string(uniform));
+        if (streams.code.empty()) return streams.memory.load(streams.uniform_va, uint32_t(uniform++));
+        return streams.program.uniforms[uniform++];
     }
 
     uint32_t predicate(unsigned cond) const {
@@ -213,7 +240,7 @@ Output evaluate(const Wave &w, const Slot &s) {
     return out;
 }
 
-void tmu(Wave &w, AddressSpace &memory, const Output &out, uint32_t config) {
+void tmu(Wave &w, WordMemory &memory, const Output &out, uint32_t config) {
     // TMUAU: bits 6:3 select the op. No TMUD means READ_INC/DEC,
     // one TMUD selects a write operation. Both return the previous word.
     if (config == 0xffffffc7 || config == 0xffffffcf || config == 0xffffff87) {
@@ -283,7 +310,8 @@ void tmu(Wave &w, AddressSpace &memory, const Output &out, uint32_t config) {
     w.data.clear();
 }
 
-void commit(const Program &p, Wave &w, AddressSpace &memory, const Slot &s, const Output &out) {
+void commit(const Streams &streams, Wave &w, const Slot &s, const Output &out) {
+    auto &memory = streams.memory;
     w.update(s.flags, out);
     if (s.op == Op::multop) { w.rtop = out.values; return; }
     if (s.op == Op::umul24) w.rtop.fill(0);
@@ -307,6 +335,7 @@ void commit(const Program &p, Wave &w, AddressSpace &memory, const Slot &s, cons
         w.drain(memory);
         w.syncing = true;
         w.barrier_pc = w.pc;
+        w.barrier_word = w.event.instruction;
         break;
     case Target::unifa:
         if (out.mask != w.active) reject("conditional UNIFA");
@@ -317,11 +346,12 @@ void commit(const Program &p, Wave &w, AddressSpace &memory, const Slot &s, cons
         w.data.push_back(out.values);
         break;
     case Target::tmua: tmu(w, memory, out, UINT32_MAX); break;
-    case Target::tmuau: tmu(w, memory, out, w.pop(p)); break;
+    case Target::tmuau: tmu(w, memory, out, w.pop(streams)); break;
     }
 }
 
-void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i) {
+void issue(const Streams &streams, Wave &w, const Instruction &i) {
+    auto &memory = streams.memory;
     // Both ALUs, their predicates and signal sources see pre-instruction state.
     const auto add = evaluate(w, i.add);
     const auto mul = evaluate(w, i.mul);
@@ -332,7 +362,7 @@ void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i
         w.reads.pop_front();
     }
     uint32_t scalar = 0;
-    if (i.ldunif) scalar = w.pop(p);
+    if (i.ldunif) scalar = w.pop(streams);
     if (i.ldunifa) {
         if (w.unifa > UINT32_MAX) reject("UNIFA address overflow");
         w.drain(memory);
@@ -340,23 +370,33 @@ void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i
         w.report(GEMU_LOAD, UINT32_MAX, uint32_t(w.unifa), scalar);
         w.unifa += 4;
     }
-    commit(p, w, memory, i.add, add);
-    commit(p, w, memory, i.mul, mul);
+    commit(streams, w, i.add, add);
+    commit(streams, w, i.mul, mul);
     if (i.ldunif || i.ldunifa) w.rf[i.ldtmu ? 0 : i.signal_dest].fill(scalar);
     if (i.ldtmu) w.rf[i.signal_dest] = response;
 }
 
-void step(const Program &p, std::span<const Instruction> code, AddressSpace &memory,
-          Wave &w, uint64_t limit, Result &result) {
+void step(const Streams &streams, Wave &w, uint64_t limit, Result &result) {
+    auto &memory = streams.memory;
     auto fault = [&](const std::string &reason, gemu_status status = GEMU_INVALID_INSTRUCTION) {
         const auto detail = "group=" + std::to_string(w.event.group) + " wave=" + std::to_string(w.event.wave) +
-               " " + location(w.pc, p.code[w.pc]) + ": " + reason;
+               " " + location(w.pc, w.event.instruction) + ": " + reason;
         fail(status, "%s", detail.c_str());
     };
-    if (result.steps == limit) fault("step limit reached", GEMU_STEP_LIMIT);
-    const auto &i = code[w.pc];
+    if (result.steps == limit) {
+        if (!streams.code.empty()) w.event.instruction = streams.program.code[w.pc];
+        else fail(GEMU_STEP_LIMIT, "group=%u wave=%u pc=%zu step limit reached",
+                  w.event.group, w.event.wave, w.pc);
+        fault("step limit reached", GEMU_STEP_LIMIT);
+    }
     w.event.pc = uint32_t(w.pc);
-    w.event.instruction = p.code[w.pc];
+    Instruction i;
+    try {
+        i = streams.fetch(w.pc, w.event.instruction);
+    } catch (const Fault &f) {
+        fail(f.status, "group=%u wave=%u pc=%zu fetch: %s",
+             w.event.group, w.event.wave, w.pc, f.message);
+    }
     if (w.observer.emit) {
         auto lanes = [&](const Slot &s) {
             return s.op == Op::nop ? 0u : w.active & w.predicate(s.predicate);
@@ -365,7 +405,7 @@ void step(const Program &p, std::span<const Instruction> code, AddressSpace &mem
     }
     if (w.trace)
         *w.trace << "group=" << w.event.group << " wave=" << w.event.wave << " u=" << w.uniform
-                 << " A=0x" << std::hex << w.a << std::dec << ' ' << location(w.pc, p.code[w.pc])
+                 << " A=0x" << std::hex << w.a << std::dec << ' ' << location(w.pc, w.event.instruction)
                  << " " << describe(i) << '\n';
     try {
         // TSY blocks at the associated switch boundary. The remaining
@@ -377,13 +417,13 @@ void step(const Program &p, std::span<const Instruction> code, AddressSpace &mem
             if (w.delay || w.ending || w.switch_delay) reject("branch in delay slot");
             bool taken = w.taken(i.condition);
             auto dest = int64_t(w.pc) + 4 + (taken ? i.offset / 8 : 0);
-            if (dest < 0 || uint64_t(dest) >= code.size()) reject("branch target out of range");
+            if (dest < 0 || uint64_t(dest) >= streams.instructions()) reject("branch target out of range");
             w.target = size_t(dest);
             if (i.uniform_branch) {
-                const int32_t bytes = signed_word(w.pop(p));
+                const int32_t bytes = signed_word(w.pop(streams));
                 if (taken) {
                     const auto index = int64_t(w.uniform) + bytes / 4;
-                    if (bytes % 4 || index < 0 || uint64_t(index) > p.uniforms.size())
+                    if (bytes % 4 || index < 0 || uint64_t(index) > streams.uniforms())
                         reject("invalid relative uniform target");
                     w.uniform = size_t(index);
                 }
@@ -398,13 +438,13 @@ void step(const Program &p, std::span<const Instruction> code, AddressSpace &mem
                 if (w.ending || w.delay) reject("THRSW in end or branch delay slot");
                 if (w.switch_delay == 1 || (w.switch_delay && w.last_switch))
                     reject("illegal consecutive THRSW sequence");
-                if (p.single_segment || w.last_switch) {
+                if (streams.program.single_segment || w.last_switch) {
                     w.ending = 3;
                 } else if (w.switch_delay == 2) {
                     w.last_switch = true;
                 } else w.switch_delay = 3;
             }
-            issue(p, w, memory, i);
+            issue(streams, w, i);
         }
     } catch (const Fault &f) {
         fault(f.message, f.status);
@@ -422,22 +462,30 @@ void step(const Program &p, std::span<const Instruction> code, AddressSpace &mem
         return;
     }
     const auto next = w.delay && --w.delay == 0 ? w.target : w.pc + 1;
-    if (next >= code.size()) fault("missing thread end or delay slot");
+    if (next >= streams.instructions()) fault("missing thread end or delay slot");
     w.pc = next;
     if (w.waiting()) {
         w.event.pc = uint32_t(w.barrier_pc);
-        w.event.instruction = p.code[w.barrier_pc];
+        w.event.instruction = w.barrier_word;
         w.report(GEMU_BARRIER_WAIT, UINT32_MAX, 0, w.round);
     }
 }
 
-void run_group(const Program &p, std::span<const Instruction> code, AddressSpace &memory,
-               uint32_t group, uint64_t limit, Result &result, Observer observer, std::ostream *trace) {
+struct Group {
+    std::vector<Wave> waves;
+    unsigned cursor = 0, issued = 0;
+
+    void begin(const Program &p, uint32_t group, Observer observer, std::ostream *trace);
+    bool advance(const Streams &streams, uint64_t limit, Result &result, uint64_t &budget);
+};
+
+void Group::begin(const Program &p, uint32_t group, Observer observer, std::ostream *trace) {
     const uint32_t x = group % p.groups, y = group / p.groups % p.groups_y;
     const uint32_t z = group / p.groups / p.groups_y;
     const auto shift = 32 - std::bit_width(std::max(64u, p.local_size) - 1);
     const auto count = (p.local_size + 15) / 16;
-    std::vector<Wave> waves(count);
+    waves.clear();
+    waves.resize(count);
     for (uint32_t index = 0; index < count; ++index) {
         auto &w = waves[index];
         w.observer = observer;
@@ -451,53 +499,87 @@ void run_group(const Program &p, std::span<const Instruction> code, AddressSpace
         // converts LocalInvocationIndex to x/y/z in X-major order.
         for (uint32_t l = 0; l < 16; ++l) w.rf[2][l] = ((first + l) << shift) | z;
     }
+}
 
-    // A quantum is a deterministic ordering choice, not a hardware cycle.
+// A host slice may stop inside a wave's quantum, even in a delay slot.
+// Keep the issue order independent of the caller's budget.
+bool Group::advance(const Streams &streams, uint64_t limit, Result &result, uint64_t &budget) {
+    const auto &p = streams.program;
+    const auto count = unsigned(waves.size());
     const unsigned quantum = p.reverse ? 64u : 8u;
-    try {
-        for (;;) {
-            bool progress = false;
-            unsigned done = 0, waiting = 0;
-            Wave *first_waiter = nullptr;
-            for (unsigned j = 0; j < count; ++j) {
-                auto &w = waves[p.reverse ? count - 1 - j : j];
-                for (unsigned k = 0; k < quantum && !w.done && !w.waiting(); ++k) {
-                    step(p, code, memory, w, limit, result);
-                    progress = true;
-                }
-                if (w.done) ++done;
-                if (w.waiting()) {
-                    ++waiting;
-                    if (!first_waiter) first_waiter = &w;
-                    if (w.barrier_pc != first_waiter->barrier_pc)
-                        fail(GEMU_INVALID_INSTRUCTION,
-                             "group=%u wave=%u pc=%zu barrier round=%u differs from wave=%u pc=%zu",
-                             group, w.event.wave, w.barrier_pc, w.round,
-                             first_waiter->event.wave, first_waiter->barrier_pc);
-                }
+    for (;;) {
+        while (cursor < count) {
+            auto &w = waves[p.reverse ? count - 1 - cursor : cursor];
+            while (issued < quantum && !w.done && !w.waiting()) {
+                if (!budget) return false;
+                step(streams, w, limit, result);
+                --budget;
+                ++issued;
             }
-            if (done == count) return;
-            if (waiting == count) {
-                for (auto &w : waves) {
-                    w.report(GEMU_BARRIER_RELEASE, UINT32_MAX, 0, w.round);
-                    ++w.round;
-                    w.syncing = false;
-                }
-            } else if (first_waiter && (!progress || done)) {
-                const auto &w = *first_waiter;
-                fail(GEMU_INVALID_INSTRUCTION,
-                     "group=%u wave=%u pc=%zu barrier round=%u no progress: waiting=%u/%u ended=%u",
-                     group, w.event.wave, w.barrier_pc, w.round, waiting, count, done);
-            }
+            issued = 0;
+            ++cursor;
         }
-    } catch (...) {
-        // Preserve the P1 partial-progress contract on late faults.
-        for (auto &w : waves) w.drain(memory);
-        throw;
+        cursor = 0;
+        unsigned done = 0, waiting = 0;
+        Wave *first = nullptr;
+        for (auto &w : waves) {
+            if (w.done) ++done;
+            if (!w.waiting()) continue;
+            ++waiting;
+            if (!first) first = &w;
+            if (w.barrier_pc != first->barrier_pc)
+                fail(GEMU_INVALID_INSTRUCTION,
+                     "group=%u wave=%u pc=%zu barrier round=%u differs from wave=%u pc=%zu",
+                     w.event.group, w.event.wave, w.barrier_pc, w.round,
+                     first->event.wave, first->barrier_pc);
+        }
+        if (done == count) return true;
+        if (waiting == count) {
+            for (auto &w : waves) {
+                w.report(GEMU_BARRIER_RELEASE, UINT32_MAX, 0, w.round);
+                ++w.round;
+                w.syncing = false;
+            }
+        } else if (first && done) {
+            fail(GEMU_INVALID_INSTRUCTION,
+                 "group=%u wave=%u pc=%zu barrier round=%u no progress: waiting=%u/%u ended=%u",
+                 first->event.group, first->event.wave, first->barrier_pc, first->round,
+                 waiting, count, done);
+        }
     }
 }
 
+class GuestCsd final : public CsdRunner {
+    Program program;
+    Streams streams;
+    uint64_t limit;
+    Result &result;
+    Group group;
+    uint32_t next = 0;
+
+public:
+    GuestCsd(const uint32_t cfg[8], WordMemory &memory, uint64_t max_steps, Result &out)
+        : program(decode_csd(cfg)), streams{program, memory, {}, cfg[5] & ~7u, cfg[6]},
+          limit(max_steps), result(out) {}
+
+    bool advance(uint64_t budget) override {
+        const auto total = program.groups * program.groups_y * program.groups_z;
+        while (next < total) {
+            if (!budget) return false;
+            if (group.waves.empty()) group.begin(program, next, {}, nullptr);
+            if (!group.advance(streams, limit, result, budget)) return false;
+            group.waves.clear();
+            ++next;
+        }
+        return true;
+    }
+};
 } // namespace
+
+std::unique_ptr<CsdRunner> start_csd(const uint32_t cfg[8], WordMemory &memory,
+                                     uint64_t limit, Result &result) {
+    return std::make_unique<GuestCsd>(cfg, memory, limit, result);
+}
 
 void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &result,
              Observer observer, std::ostream *trace) {
@@ -518,7 +600,17 @@ void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &res
     const auto total = p.groups * p.groups_y * p.groups_z;
     for (uint32_t g = 0; g < total; ++g) {
         std::fill(shared.begin(), shared.end(), 0);
-        run_group(p, code, memory, p.reverse ? total - 1 - g : g, limit, result, observer, trace);
+        Group group;
+        group.begin(p, p.reverse ? total - 1 - g : g, observer, trace);
+        uint64_t budget = UINT64_MAX;
+        try {
+            group.advance({p, memory, code}, limit, result, budget);
+        } catch (...) {
+            // Only host mappings have the P1 partial-progress contract.
+            // Never retry a failed DMA or drain canceled guest stores.
+            for (auto &w : group.waves) w.drain(memory);
+            throw;
+        }
     }
     if (!shared.empty()) memory.release(p.shared_base);
 }

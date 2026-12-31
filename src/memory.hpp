@@ -6,7 +6,16 @@
 
 namespace gpuemu {
 
-class AddressSpace {
+// The QPU can issue words through host mappings or a guest page table.
+class WordMemory {
+public:
+    virtual ~WordMemory() = default;
+    virtual uint32_t load(gpuemu_addr base, uint32_t index) = 0;
+    virtual void check_store(gpuemu_addr base, uint32_t index) = 0;
+    virtual void store(gpuemu_addr base, uint32_t index, uint32_t value) = 0;
+};
+
+class AddressSpace final : public WordMemory {
 public:
     explicit AddressSpace(uint64_t capacity) : capacity_(capacity) {}
 
@@ -15,9 +24,9 @@ public:
     void release(gpuemu_addr base);
     void upload(gpuemu_addr dst, const void *src, size_t bytes);
     void download(void *dst, gpuemu_addr src, size_t bytes);
-    uint32_t load(gpuemu_addr base, uint32_t index);
-    void check_store(gpuemu_addr base, uint32_t index);
-    void store(gpuemu_addr base, uint32_t index, uint32_t value);
+    uint32_t load(gpuemu_addr base, uint32_t index) override;
+    void check_store(gpuemu_addr base, uint32_t index) override;
+    void store(gpuemu_addr base, uint32_t index, uint32_t value) override;
 
 private:
     struct Region {

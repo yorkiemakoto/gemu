@@ -1,0 +1,127 @@
+--- a/include/hw/arm/virt.h
++++ b/include/hw/arm/virt.h
+@@ -166,6 +166,7 @@
+     FWCfgState *fw_cfg;
+     PFlashCFI01 *flash[2];
+     bool secure;
++    bool gemu_v3d;
+     bool highmem;
+     bool highmem_compact;
+     bool highmem_cxl;
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -37,6 +37,7 @@
+ #include "hw/core/sysbus.h"
+ #include "hw/arm/boot.h"
+ #include "hw/arm/virt.h"
++#include <gemu/mmio.h>
+ #include "hw/arm/machines-qom.h"
+ #include "hw/block/flash.h"
+ #include "hw/display/ramfb.h"
+@@ -1552,6 +1553,44 @@
+     g_free(nodename);
+ }
+
++static void create_gemu_v3d(const VirtMachineState *vms)
++{
++    /* Between the virtio transports and platform bus. SPIs are zero-based. */
++    const hwaddr base = 0x0b000000;
++    const int core = 249, hub = 250;
++    const char names[] = "core0\0hub";
++    MachineState *ms = MACHINE(vms);
++    g_autofree char *node = g_strdup_printf("/v3d@%" PRIx64, base);
++    DeviceState *dev;
++    SysBusDevice *bus;
++
++    if (vms->gic_version != VIRT_GIC_VERSION_3 ||
++        !(tcg_enabled() || qtest_enabled())) {
++        error_report("gemu-v3d requires GICv3 and TCG or qtest");
++        exit(1);
++    }
++    dev = qdev_new("gemu-v3d");
++    bus = SYS_BUS_DEVICE(dev);
++    object_property_add_child(OBJECT(ms), "v3d", OBJECT(dev));
++    object_property_set_link(OBJECT(dev), "ram", OBJECT(ms->ram), &error_abort);
++    sysbus_realize_and_unref(bus, &error_fatal);
++    sysbus_mmio_map(bus, 0, base);
++    sysbus_connect_irq(bus, 0, qdev_get_gpio_in(vms->gic, core));
++    sysbus_connect_irq(bus, 1, qdev_get_gpio_in(vms->gic, hub));
++
++    qemu_fdt_add_subnode(ms->fdt, node);
++    qemu_fdt_setprop_string(ms->fdt, node, "compatible", "gemu,v3d-7.1");
++    qemu_fdt_setprop_sized_cells(ms->fdt, node, "reg", 2, base,
++                                 2, GEMU_V3D_WINDOW);
++    qemu_fdt_setprop_cells(ms->fdt, node, "interrupts",
++                           gic_fdt_irq_type_spi(vms), core,
++                           GIC_FDT_IRQ_FLAGS_LEVEL_HI,
++                           gic_fdt_irq_type_spi(vms), hub,
++                           GIC_FDT_IRQ_FLAGS_LEVEL_HI);
++    qemu_fdt_setprop(ms->fdt, node, "interrupt-names", names, sizeof(names));
++    qemu_fdt_setprop(ms->fdt, node, "dma-coherent", NULL, 0);
++}
++
+ static void create_rtc(const VirtMachineState *vms)
+ {
+     char *nodename;
+@@ -3207,6 +3246,9 @@
+     vms->highmem_ecam &= (!firmware_loaded || aarch64);
+
+     create_rtc(vms);
++    if (vms->gemu_v3d) {
++        create_gemu_v3d(vms);
++    }
+
+     create_pcie(vms);
+     create_cxl_host_reg_region(vms);
+@@ -3295,6 +3337,16 @@
+      * However, it needs to know if nested virt is enabled at init time.
+      */
+     hvf_nested_virt_enable(value);
++}
++
++static bool virt_get_gemu_v3d(Object *obj, Error **errp)
++{
++    return VIRT_MACHINE(obj)->gemu_v3d;
++}
++
++static void virt_set_gemu_v3d(Object *obj, bool value, Error **errp)
++{
++    VIRT_MACHINE(obj)->gemu_v3d = value;
+ }
+
+ static bool virt_get_highmem(Object *obj, Error **errp)
+@@ -4226,6 +4278,11 @@
+                                           "guest CPU which implements the ARM "
+                                           "Virtualization Extensions");
+
++    object_class_property_add_bool(oc, "gemu-v3d", virt_get_gemu_v3d,
++                                   virt_set_gemu_v3d);
++    object_class_property_set_description(oc, "gemu-v3d",
++                                          "GEMU V3D compute (default off)");
++
+     object_class_property_add_bool(oc, "highmem", virt_get_highmem,
+                                    virt_set_highmem);
+     object_class_property_set_description(oc, "highmem",
+--- a/hw/arm/trace-events
++++ b/hw/arm/trace-events
+@@ -96,3 +96,10 @@
+
+ # bcm2838.c
+ bcm2838_gic_set_irq(int irq, int level) "gic irq:%d lvl:%d"
++
++# gemu-v3d.c
++gemu_v3d_mmio(bool write, uint64_t offset, uint32_t data, int status) "write=%d offset=0x%" PRIx64 " data=0x%08x status=%d"
++gemu_v3d_submit(uint64_t token) "token=%" PRIu64
++gemu_v3d_retire(uint64_t token, int status, uint64_t steps, uint32_t waves, uint64_t stores) "token=%" PRIu64 " status=%d steps=%" PRIu64 " waves=%u stores=%" PRIu64
++gemu_v3d_irq(uint64_t token, int core, int level, uint64_t stores) "token=%" PRIu64 " core=%d level=%d stores=%" PRIu64
++gemu_v3d_dma(uint64_t token, bool write, uint64_t pa, uint32_t data) "token=%" PRIu64 " write=%d pa=0x%" PRIx64 " data=0x%08x"
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -1,5 +1,6 @@
+ arm_common_ss = ss.source_set()
+-arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c'))
++arm_common_ss.add(when: 'CONFIG_ARM_VIRT',
++                  if_true: [files('virt.c', 'gemu-v3d.c'), dependency('gemu')])
+ arm_common_ss.add(when: 'CONFIG_ACPI', if_true: files('virt-acpi-build.c'))
+ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic_boards.c'))
+ arm_common_ss.add(when: 'CONFIG_INTEGRATOR', if_true: files('integratorcp.c'))

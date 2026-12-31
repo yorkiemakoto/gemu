@@ -8,9 +8,11 @@ Both backends execute on the CPU, one workgroup at a time. A **wave** is one vec
 V1 text ------> load -> gemu_dispatch -> v1::decode -> execute
 
 KFAT / KVD7 --> bind --+
-Raw QPU words ---------+-> Program -> run -> decode -> run_group
+Raw QPU words ---------+-> Program -> run -> decode -> Group::advance
 
-.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> run_group
+.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> Group::advance
+
+MMIO -> CFG0 snapshot -> step -> Group::advance -> GPU MMU -> guest DMA
 ```
 
 The two ISAs use 64-bit words and different encodings. They share checked memory and C error handling. The CLI chooses the backend explicitly and owns input generation, repeated dispatch and reference checks.
@@ -32,6 +34,8 @@ For [reduce_sum](../examples/reduce_sum) with 17 threads, the first two groups w
 4. A raw or manually bound run prints mapped words and `OK`. With `--check` the CLI supplies a known argument layout, executes the kernel and compares all outputs. `chunk_sum` assigns up to 16 inputs to **one invocation**. With local size 128, all three default passes fit in one group each, giving 24 waves in total.
 
 The [P2 device path](v3d-p2.md) queues mappings. At fence wait the device fetches code and uniforms from retained BOs and calls the same QPU interpreter.
+
+[P3](v3d-p3.md) shares CSD decoding and the workgroup scheduler. CFG0 snapshots registers. Each step resumes the current group, wave, issue quantum and pending TMU stores, fetching instructions and uniforms on demand through the page table. Only the last successful DMA write permits a completion interrupt. Reset drops pending stores and invalidates the scheduling token.
 
 ## Fault boundary
 

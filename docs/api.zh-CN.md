@@ -63,3 +63,15 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 [device.h](../include/gemu/device.h) 提供 C11 队列、BO 和 Fence 接口。[trace.hpp](../include/gemu/trace.hpp) 将记录解析为提交和独立的期望输出。生命周期、错误语义与示例见 [P2 指南](v3d-p2.zh-CN.md)。
 
 `Program::groups`、`groups_y`、`groups_z` 分别是三轴组数，`local_size` 为组内调用总数。`gemu_submit_csd_ex` 在原 CSD 之外复制可选的 `gemu_csd_options`。和 `Program` 一样，可设 `shared_base`、`shared_bytes` 和 `reverse`，全零保持默认。`Dispatch::options` 只供主机选择回放参数。C 接口保留原有结构布局，C++ 调用方应随静态库重新编译。见 [P2.3](v3d-p23.zh-CN.md)。
+
+## V3D MMIO 的 C11 ABI
+
+[mmio.h](../include/gemu/mmio.h) 可供 C11 和 C++20 使用。[示例](../examples/p3/lanes.c)与[寄存器和接入指南](v3d-p3.zh-CN.md)给出完整流程。
+
+| 调用 | 约定 |
+| --- | --- |
+| `gemu_mmio_create` | 复制 `gemu_bus`。客体物理内存读写和 IRQ 回调必填，错误回调可选。DMA 成功返回 0。保持用户数据有效到销毁结束，同一实例串行调用，回调禁止重入和抛异常。 |
+| `gemu_mmio_read / write` | 窗口内字节偏移，4 字节对齐，宽度 4，传入小端寄存器的整数值。写 CFG0 提交，无 DMA。非法访问返回 `GEMU_INVALID_ARGUMENT`。 |
+| `gemu_mmio_query` | 无副作用。复制最近的提交令牌、状态、错误、步数和已完成波数。令牌仅供主机调度。 |
+| `gemu_mmio_step` | 指定令牌和正指令预算。令牌过期或已完成则无操作。出错时返回对应状态，并保留 `info.error` 和已写入数据。 |
+| `gemu_mmio_reset / destroy` | 取消任务并撤线，外部 RAM 归调用者。销毁前先移除宿主调度事件。 |
