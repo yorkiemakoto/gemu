@@ -1,0 +1,95 @@
+PI g2d_version=71
+device=VideoCore VII (V3D 7.1)
+segment=3289 bytes=256
+segment=3291 bytes=8448
+segment=3292 bytes=8448
+segment=3293 bytes=8448
+segment=3294 bytes=8448
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=0 bytes=1684 fnv=db760315
+request uniforms 1003 8 128 bindings 3291/4/8448/2111/6398973b 3292/8/8448/2110/3aa65979 3293/12/8448/2109/e459f8c5
+PI CL_DISPATCH=0 handle=0 groups=8,1,1 local=128
+done=1 entry=vec_add sync=0
+PI CL_PROGRAM handle=1 bytes=1684 fnv=f60c01bb
+request uniforms 1003 8 128 bindings 3293/12/8448/2109/54144a67 3292/8/8448/2110/3aa65979 3293/12/8448/2109/54144a67
+PI CL_DISPATCH=0 handle=1 groups=8,1,1 local=128
+done=2 entry=vec_mul sync=0
+request uniforms 1003 8 128 bindings 3291/4/8448/2111/6398973b 3293/12/8448/2109/d314849a 3294/16/8448/2108/bb09c605
+PI CL_DISPATCH=0 handle=0 groups=8,1,1 local=128
+done=3 entry=vec_add sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=2 bytes=1316 fnv=49c1e75b
+request uniforms 1003 128 bindings 3291/4/8448/2111/6398973b 3292/8/8448/2110/e459f8c5
+PI CL_DISPATCH=0 handle=2 groups=1,1,1 local=128
+done=4 entry=chunk_sum sync=0
+request uniforms 63 128 bindings 3292/8/8448/2110/a93ad121 3293/12/8448/2109/e459f8c5
+PI CL_DISPATCH=0 handle=2 groups=1,1,1 local=128
+done=5 entry=chunk_sum sync=0
+request uniforms 4 128 bindings 3293/12/8448/2109/862d0202 3294/16/8448/2108/bb09c605
+PI CL_DISPATCH=0 handle=2 groups=1,1,1 local=128
+done=6 entry=chunk_sum sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=3 bytes=1716 fnv=314b1ffc
+request uniforms 131 11 2 128 0 bindings 3291/4/8448/2111/a8b3efb7 3292/8/8448/2110/30da7339 3293/12/8448/2109/8d0cc2a8 3294/16/8448/2108/bb09c605
+PI CL_DISPATCH=0 handle=3 groups=2,1,1 local=128
+done=7 entry=gemv sync=0
+request uniforms 131 11 2 128 4 bindings 3291/4/8448/2111/a8b3efb7 3292/8/8448/2110/30da7339 3289/0/256/64/00000000 3294/16/8448/2108/dfd2570a
+PI CL_DISPATCH=0 handle=3 groups=2,1,1 local=128
+done=8 entry=gemv sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=4 bytes=2180 fnv=cd62b14a
+request uniforms 17 9 11 128 0 bindings 3291/4/8448/2111/223af2a8 3292/8/8448/2110/a5fbce70 3293/12/8448/2109/7a7bbd2d 3294/16/8448/2108/bb09c605
+PI CL_DISPATCH=0 handle=4 groups=2,1,1 local=128
+done=9 entry=gemm sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=5 bytes=1412 fnv=2bdfd783
+request uniforms 2049 256 bindings 3291/4/8448/2111/3e8d4eac 3292/8/8448/2110/e459f8c5
+PI CL_DISPATCH=0 handle=5 groups=4,1,1 local=256
+done=10 entry=argmax_f32_parts sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=6 bytes=1028 fnv=d396293f
+request uniforms 1003 128 bindings 3291/4/8448/2111/78ad7b4b 3292/8/8448/2110/823eb0a5
+PI CL_DISPATCH=0 handle=6 groups=8,1,1 local=128
+done=11 entry=atomic_hist sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=7 bytes=1220 fnv=05dbc037
+request uniforms 259 128 bindings 3291/4/8448/2111/e459f8c5 3292/8/8448/2110/e459f8c5 3293/12/8448/2109/e459f8c5
+PI CL_DISPATCH=0 handle=7 groups=3,1,1 local=128
+done=12 entry=exchange sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=8 bytes=1588 fnv=3b9a338e
+request uniforms 1 256 128 bindings 3291/4/8448/2111/3f19518f 3292/8/8448/2110/e459f8c5
+PI CL_DISPATCH=0 handle=8 groups=1,1,1 local=128
+done=13 entry=q8_0_row sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=9 bytes=4564 fnv=6c4a6839
+request uniforms 1 256 128 bindings 3291/4/8448/2111/cb5214ff 3292/8/8448/2110/e459f8c5
+PI CL_DISPATCH=0 handle=9 groups=1,1,1 local=128
+done=14 entry=q4_0_row sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=10 bytes=1036 fnv=d66b7cd3
+request uniforms 259 128 bindings 3291/4/8448/2111/1322d2d7 3292/8/8448/2110/e459f8c5 3293/12/8448/2109/e459f8c5
+PI CL_DISPATCH=0 handle=10 groups=3,1,1 local=128
+done=15 entry=tickets sync=0
+sample=9d972c1b301e8b325a57dd9516ea6384
+PI CL_PROGRAM handle=11 bytes=6932 fnv=96bfbf93
+request uniforms 17 512 1 128 bindings 3291/4/8448/2111/485eea23 3292/8/8448/2110/19f9ccb5 3293/12/8448/2109/e459f8c5
+PI CL_DISPATCH=0 handle=11 groups=1,1,1 local=128
+timer_hz=54000000 warmup=1
+repeat=1 CL_DISPATCH=0 handle=11 ticks=18953
+repeat=2 CL_DISPATCH=0 handle=11 ticks=4522
+repeat=3 CL_DISPATCH=0 handle=11 ticks=9140
+repeat=4 CL_DISPATCH=0 handle=11 ticks=4402
+repeat=5 CL_DISPATCH=0 handle=11 ticks=4452
+repeat=6 CL_DISPATCH=0 handle=11 ticks=9246
+repeat=7 CL_DISPATCH=0 handle=11 ticks=9256
+repeat=8 CL_DISPATCH=0 handle=11 ticks=4460
+repeat=9 CL_DISPATCH=0 handle=11 ticks=52417
+repeat=10 CL_DISPATCH=0 handle=11 ticks=44251
+repeat=11 CL_DISPATCH=0 handle=11 ticks=4492
+repeat=12 CL_DISPATCH=0 handle=11 ticks=20652
+repeat=13 CL_DISPATCH=0 handle=11 ticks=9323
+repeat=14 CL_DISPATCH=0 handle=11 ticks=4423
+repeat=15 CL_DISPATCH=0 handle=11 ticks=46988
+done=16 entry=q6k_gemv sync=0
+PASS launches=16 fallback=none

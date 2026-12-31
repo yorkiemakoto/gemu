@@ -21,6 +21,10 @@ static int reset(void) {
     for (unsigned i = 0; i < 4; ++i) {
         if (fread(scratch, 1, BYTES, input) != BYTES) return 1;
         CHECK(kuMemcpyHtoD(base[i], scratch, BYTES));
+#ifdef GEMU_BATCH
+        if (i == 3) printf("sample=%08x%08x%08x%08x\n", scratch[WORDS-8], scratch[WORDS-7],
+                           scratch[WORDS-6], scratch[WORDS-5]);
+#endif
     }
     return 0;
 }
@@ -86,6 +90,15 @@ static int exercise(void) {
     RUN(ops, "q8_0_row", 1, 128, &a, &b, &row, &k);
     if (reset()) return 1;
     RUN(ops, "q4_0_row", 1, 128, &a, &b, &row, &k);
+#ifdef GEMU_BATCH
+    if (reset()) return 1;
+    n = 259;
+    RUN(probes, "tickets", 3, 128, &a, &b, &c, &n);
+#ifdef __ewokos__
+    extern int time_q6;
+    time_q6 = 1;
+#endif
+#endif
     if (reset()) return 1;
     rows = 17;
     k = 512;

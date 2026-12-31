@@ -8,12 +8,14 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | Build | Included inputs | With both EwokOS images | Both images + KUDA + waves |
 | --- | ---: | ---: | ---: |
-| Release | 112/112 | 151/151 | 156/156 |
-| Debug + ASan/UBSan | 112/112 | 151/151 | 156/156 |
+| Release | 114/114 | 153/153 | 159/159 |
+| Debug + ASan/UBSan | 114/114 | 153/153 | 159/159 |
 
-[CTest](../tests/CMakeLists.txt) adds 10 checks to the P2.2 baseline of 102. The optional images add 26 and 13 tests respectively. Python 3.8+ enables two default reference tests and two external capture tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
+[CTest](../tests/CMakeLists.txt) includes two new default checks for profiling and comparison policies. The optional images add 26 and 13 tests respectively. Counts include Python 3.8+ tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
 
 The [P2.4 build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
+
+The sixth, [P2.5 batch test](../tests/batch.py), restores two recorded Pi runs, executes both on GEMU, replays all dispatches and exercises negative cases. See [build, collection, archive digests and timing](v3d-p25.md). All six clean host configurations passed. No test in CTest initiates an SSH session.
 
 ## Reproduce
 
@@ -48,6 +50,7 @@ ctest --test-dir build-extra-san --output-on-failure
 
 | Tests | What they establish |
 | --- | --- |
+| [`v3d.profile`](../tests/profile.py) · [`cli.batch_policy` and `kuda.batch`](../tests/batch.py) | Hand counts, independent reuse stack, trace equivalence, masks, atomic accounting, guarded tolerances, ticket permutations, stale records and the last writer at the first difference |
 | [`abi.device`](../tests/device.c) · [`v3d.trace_format`](../tests/trace.cpp) · [`cli.pi_reference`](../examples/p2/verify.py) | BO lifetime, fences, permissions, format and relocation failures, reference and mismatch diagnostics |
 | [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | Shared C contexts, compatible C++ types, identical output and errors for both CLI names |
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C linkage, borrowed memory, region bounds, overflow, masks, control flow, partial progress and repeatability |

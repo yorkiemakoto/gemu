@@ -1,0 +1,16 @@
+{
+  "board": "EwokOS raspberry-pi5-2g",
+  "sample": "4627ca2f927c263c5d67bf1f8f72d2bf",
+  "transfer_md5": {
+    "kuda_check": "c60f3bdff0f14b523053ab200bc14311",
+    "ops.v3d": "3884187bdc95da5209a11bdf05ee8a5a",
+    "probes.v3d": "e86a33f8aa891bfcc866175d892050f1",
+    "input.bin": "048815cac54684af4df77f41ca850c87",
+    "output.bin": "2e23b328252231479c2eb09eec0c970f"
+  },
+  "input_sha256": "5bb6ffcf56e7b7cb26ac088ad15bab45381032865816fef8b96dab9767a64323",
+  "log_sha256": "b2263ab20a827e15839f519dd4689042b6cbd3b8cafe6eabd22842a2464a767a",
+  "output_sha256": "c4fcd0e3e0c7e3294ba0e24b2b2530dc1c14bdcdc0df9c6e6e772232c14a85a7",
+  "removed_directory": true,
+  "installed_image_unchanged": true
+}

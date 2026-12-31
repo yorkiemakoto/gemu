@@ -4,7 +4,8 @@ function(check_help)
     if(NOT "${result}" STREQUAL "0" OR NOT "${err}" STREQUAL "")
         message(FATAL_ERROR "Help failed with ${result}: ${err}")
     endif()
-    set(required "gemu v3d run" "gemu v3d disasm" "--size" "--max-steps")
+    set(required "gemu v3d run" "gemu v3d disasm" "--size" "--max-steps"
+        "--profile" "--line-size" "--events")
     if(ARGC)
         list(APPEND required "--entry" "--check" "--arg" "--buffer" "--uniform"
              "--single" "--hex" "--trace" "--groups" "--local" "--extent" "--shared" "--reverse")

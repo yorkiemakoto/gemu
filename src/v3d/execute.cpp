@@ -357,7 +357,12 @@ void step(const Program &p, std::span<const Instruction> code, AddressSpace &mem
     const auto &i = code[w.pc];
     w.event.pc = uint32_t(w.pc);
     w.event.instruction = p.code[w.pc];
-    w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, 0);
+    if (w.observer.emit) {
+        auto lanes = [&](const Slot &s) {
+            return s.op == Op::nop ? 0u : w.active & w.predicate(s.predicate);
+        };
+        w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, lanes(i.add) | (lanes(i.mul) << 16));
+    }
     if (w.trace)
         *w.trace << "group=" << w.event.group << " wave=" << w.event.wave << " u=" << w.uniform
                  << " A=0x" << std::hex << w.a << std::dec << ' ' << location(w.pc, p.code[w.pc])
@@ -519,6 +524,11 @@ void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &res
 }
 
 Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, std::ostream *trace) {
+    return run_observed(p, buffers, limit, trace, nullptr, nullptr);
+}
+
+Result run_observed(const Program &p, std::span<const Buffer> buffers, uint64_t limit,
+                    std::ostream *trace, gemu_observer observe, void *user) {
     AddressSpace memory(256ull << 20);
     for (auto buffer : buffers) {
         if (buffer.address % 4 || buffer.words.size() > ((1ull << 32) - buffer.address) / 4)
@@ -531,7 +541,7 @@ Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, st
     }
     Result result;
     try {
-        execute(p, memory, limit, result, {}, trace);
+        execute(p, memory, limit, result, {observe, user}, trace);
     } catch (const Fault &f) {
         reject(f.message);
     }

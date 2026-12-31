@@ -5,7 +5,7 @@ WORDS = 2112
 GUARD = struct.pack("<I", 0xdeadbeef)
 
 
-def fixtures():
+def fixtures(sample=b""):
     inputs, outputs = bytearray(), []
 
     def floats(values):
@@ -24,6 +24,10 @@ def fixtures():
         buffers[:] = GUARD * (4 * WORDS)
         for i, value in enumerate(data):
             write(i, value)
+        if sample:
+            if len(sample) != 16:
+                raise ValueError("invalid sample tag")
+            buffers[-32:-16] = sample
         inputs.extend(buffers)
 
     def after(name, groups, index, data, local=128):
@@ -94,6 +98,12 @@ def fixtures():
                 result.extend(scale * v for v in q)
         reset(blocks)
         after(f"q{bits}_0_row", 1, 1, floats(result))
+
+    if sample:
+        reset(integers([11, 17]))
+        write(0, integers([11+259, 17+3*259]))
+        write(1, integers(list(range(11, 11+259))))
+        after("tickets", 3, 2, integers(list(range(17, 17+3*259, 3))))
 
     # Encode a logical matrix into ggml Q6_K. The oracle dots the unencoded
     # values directly, independently of the kernel's load and decode sequence.

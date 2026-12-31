@@ -11,6 +11,7 @@ GEMU 在 CPU 上执行 SIMD16 计算程序。无需 GPU，就能用独立的 CPU
 | [V3D 7.1（P2.1 / P2.2）](docs/v3d-p2.zh-CN.md) | 有序 CSD 队列、BO 与 Fence、EwokOS 板端捕获 | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
 | [V3D 7.1（P2.3）](docs/v3d-p23.zh-CN.md) | 多波工作组、屏障、整数原子操作与三维派发 | `gemu diff examples/p23/exchange.gemutrace` |
 | [KUDA Runtime（P2.4）](docs/v3d-p24.zh-CN.md) | 原版 EwokOS KUDA 应用、树莓派 BSP 与 V3D 计算队列 | `KUDA_DEVICE=gemu` · 可选 CMake 目标 `gemu::kuda` |
+| [自动差分与性能分析（P2.5）](docs/v3d-p25.zh-CN.md) | Pi 5 KUDA、GEMU 原生执行、回放与 CPU 参考 | `examples/p25/batch.py` · `--profile` · `--events` |
 
 ## 构建与测试
 
@@ -54,6 +55,16 @@ PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.93
 ## 运行 KUDA 应用
 
 [接入与板测指南](docs/v3d-p24.zh-CN.md)说明如何在独立构建目录中使用外部 SDK。上游图应用和[同源 KUDA 客户端](examples/p24/check.c)分别经 Mac 上的 GEMU 与 Pi 5 上的 V3D 执行。两轮板测中，每轮 15 次派发读回的 126,720 个字均与 CPU 参考逐位一致。
+
+## 派发对拍与统计
+
+[P2.5 指南](docs/v3d-p25.zh-CN.md)可复核两轮真机记录，每轮派发 16 次，校验 135,168 个字。无需 SDK 就能统计仓库中的捕获样本，请使用新的输出路径。
+
+```sh
+./build-release/gemu diff examples/p2/pi.gemutrace --profile build-release/pair.jsonl --events build-release/pair.csv
+```
+
+JSON 记录包含 GEMU 执行的 2,099 条指令、2,006 次读和 1,003 次写。CSV 每行对应一次逻辑访存。两项功能默认关闭。
 
 ## 适用范围
 

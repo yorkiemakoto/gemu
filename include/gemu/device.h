@@ -34,6 +34,8 @@ typedef struct gemu_event {
     uint32_t pc, group, wave, lane; /* lane = UINT32_MAX for wave events */
     uint64_t instruction;
     uint32_t address, value;       /* VA and word for memory, value = round for barriers */
+    /* INSTRUCTION value: pre-issue ADD / MUL lane masks in low / high 16 bits.
+       NOP slots and branches have zero masks. */
 } gemu_event;
 
 /* Called synchronously during wait. Do not reenter the context. */

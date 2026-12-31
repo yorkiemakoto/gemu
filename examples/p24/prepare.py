@@ -77,17 +77,17 @@ def convert(src, dst, names):
     print("SHM", len(selected), digest(result))
 
 
-def prepare(out, ops39, ops55, waves):
+def prepare(out, ops39, ops55, waves, sample=b""):
     from reference import fixtures
     legacy = checked(ops39, OPS39)
     sources = [(checked(SAMPLES, KERNELS), {"chunk_sum"}),
                (checked(ops55, OPS55), {"argmax_f32_parts", "atomic_hist"}),
-               (checked(waves, WAVES), {"exchange"})]
+               (checked(waves, WAVES), {"exchange", "tickets"} if sample else {"exchange"})]
     selected = [(record, blob) for data, names in sources
                 for name, record, blob in entries(data, 584) if name in names]
-    if len(selected) != 4:
+    if len(selected) != (5 if sample else 4):
         raise ValueError("missing probe")
-    inputs, _ = fixtures()
+    inputs, _ = fixtures(sample)
     out.mkdir()
     for name, data in [("ops.v3d", legacy), ("probes.v3d", repackage(selected)),
                        ("input.bin", inputs)]:

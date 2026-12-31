@@ -28,6 +28,10 @@ target_link_libraries(kuda_graph PRIVATE gemu_kuda)
 add_executable(kuda_check "${PROJECT_SOURCE_DIR}/examples/p24/check.c")
 target_link_libraries(kuda_check PRIVATE gemu_kuda)
 
+add_executable(kuda_batch "${PROJECT_SOURCE_DIR}/examples/p24/check.c")
+target_compile_definitions(kuda_batch PRIVATE GEMU_BATCH)
+target_link_libraries(kuda_batch PRIVATE gemu_kuda)
+
 if(BUILD_TESTING)
     add_executable(kuda_test "${PROJECT_SOURCE_DIR}/tests/kuda.c")
     target_link_libraries(kuda_test PRIVATE gemu_kuda)
@@ -50,6 +54,9 @@ if(BUILD_TESTING)
             add_test(NAME kuda.full COMMAND ${driver} "$<TARGET_FILE:kuda_check>"
                      "${GEMU_EWOKOS_LEGACY_IMAGE}" "${GEMU_EWOKOS_IMAGE}" "${GEMU_KUDA_WAVES}")
             set_tests_properties(kuda.full PROPERTIES ENVIRONMENT "V3D_ENABLE=1")
+            add_test(NAME kuda.batch COMMAND "${Python3_EXECUTABLE}" -B
+                     "${PROJECT_SOURCE_DIR}/tests/batch.py" "$<TARGET_FILE:gemu>"
+                     "${GEMU_EWOKOS_LEGACY_IMAGE}" "${GEMU_EWOKOS_IMAGE}" "${GEMU_KUDA_WAVES}")
         endif()
     endif()
 endif()

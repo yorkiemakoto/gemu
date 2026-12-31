@@ -152,6 +152,10 @@ set_tests_properties(cli.diff PROPERTIES PASS_REGULAR_EXPRESSION "output_words=1
 expect_error(trace_bad_magic "invalid gemutrace" replay "${kernels}")
 find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME v3d.profile COMMAND "${Python3_EXECUTABLE}" -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/profile.py" "$<TARGET_FILE:gemu>")
+    add_test(NAME cli.batch_policy COMMAND "${Python3_EXECUTABLE}" -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/batch.py")
     add_test(NAME cli.pi_reference COMMAND "${Python3_EXECUTABLE}"
              "${PROJECT_SOURCE_DIR}/examples/p2/verify.py" "$<TARGET_FILE:gemu>" "${pi_trace}")
 endif()

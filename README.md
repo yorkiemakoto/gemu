@@ -11,6 +11,7 @@ GEMU runs SIMD16 compute programs on a CPU. Use it to test small kernels against
 | [V3D 7.1 (P2.1 / P2.2)](docs/v3d-p2.md) | Ordered CSD queue, buffer objects, fences and EwokOS captures | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
 | [V3D 7.1 (P2.3)](docs/v3d-p23.md) | Multi-wave groups, barriers, integer atomics and 3D grids | `gemu diff examples/p23/exchange.gemutrace` |
 | [KUDA Runtime (P2.4)](docs/v3d-p24.md) | EwokOS KUDA applications, raspi5 BSP and V3D compute queue | `KUDA_DEVICE=gemu` · optional CMake target `gemu::kuda` |
+| [Differential testing and profiling (P2.5)](docs/v3d-p25.md) | Pi 5 KUDA, native GEMU, replay and CPU reference | `examples/p25/batch.py` · `--profile` · `--events` |
 
 ## Build and test
 
@@ -54,6 +55,16 @@ The raw program writes lane IDs `0x0` through `0xf` in 11 steps. `OK` reports ex
 ## Run a KUDA application
 
 The [runtime and Pi 5 guide](docs/v3d-p24.md) stages an external SDK in a private build directory. The upstream graph application and a [KUDA client](examples/p24/check.c) run on both GEMU on the Mac and V3D on the Pi. In each of two Pi runs, all 126,720 words read after the client's 15 dispatches matched the CPU reference bit for bit.
+
+## Compare and profile dispatches
+
+The [P2.5 guide](docs/v3d-p25.md) reproduces two Pi runs with 16 dispatches and 135,168 checked words per run. To profile a bundled capture without an SDK, choose new output paths.
+
+```sh
+./build-release/gemu diff examples/p2/pi.gemutrace --profile build-release/pair.jsonl --events build-release/pair.csv
+```
+
+The JSON record counts 2,099 GEMU instructions, 2,006 loads and 1,003 stores. The CSV contains one row per logical memory operation. Both options default to off.
 
 ## Scope
 

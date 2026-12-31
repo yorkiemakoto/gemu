@@ -14,8 +14,15 @@ graph_app.o: $(BSP)/test/graph.c
 	$(CC) $(CFLAGS) -c $< -o $@
 kuda_graph: graph_app.o $(RUNTIME_OBJS)
 kuda_check: check.o $(RUNTIME_OBJS)
+kuda_batch: batch.o batch_monitor.o $(filter-out monitor.o,$(RUNTIME_OBJS))
+	$(LD) -z norelro -Ttext=100 --wrap=g2d_get_version --wrap=v3d_upload_program --wrap=g2d_cl_dispatch \
+	    --wrap=g2d_shm_alloc_phy $^ -L$(SDK)/lib -lg2dclient $(EWOK_LIBC) -o $@
+batch.o: $(SRC)/check.c
+	$(CC) $(CFLAGS) -DGEMU_BATCH -c $< -o $@
+batch_monitor.o: $(SRC)/monitor.c
+	$(CC) $(CFLAGS) -DGEMU_BATCH -c $< -o $@
 kuda_graph kuda_check:
 	$(LD) -z norelro -Ttext=100 --wrap=g2d_get_version --wrap=v3d_upload_program --wrap=g2d_cl_dispatch \
 	    $^ -L$(SDK)/lib -lg2dclient $(EWOK_LIBC) -o $@
 
--include $(RUNTIME_OBJS:.o=.d) graph_app.d check.d
+-include $(RUNTIME_OBJS:.o=.d) graph_app.d check.d batch.d batch_monitor.d

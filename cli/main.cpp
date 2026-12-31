@@ -29,6 +29,7 @@ constexpr char usage[] =
     "replay    Relocate and execute one recorded V3D dispatch. --dump writes output BOs.\n"
     "          --reverse changes group and wave scheduling for both replay and diff.\n"
     "diff      Compare captured outputs bitwise. --trace logs GEMU PCs and memory.\n"
+    "V3D run/replay/diff: --profile NEW_JSONL [--line-size BYTES] --events NEW_CSV\n"
     "v3d       Run or disassemble V3D 7.1 QPU code. See gemu v3d --help.";
 
 struct Example {

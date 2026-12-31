@@ -1,4 +1,5 @@
 #include <gemu/trace.hpp>
+#include "profile.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -62,12 +63,14 @@ int replay_main(int argc, char **argv, bool diff) {
     if (!argc) throw std::runtime_error("expected a .gemutrace path");
     bool trace = false, reverse = false;
     const char *output = nullptr;
+    ProfileOptions opts;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg = argv[i];
         if (arg == "--trace") trace = true;
         else if (arg == "--reverse") reverse = true;
         else if (arg == "--dump" && !output && i + 1 < argc) output = argv[++i];
-        else throw std::runtime_error("expected --reverse, --trace or --dump NEW_FILE");
+        else if (i + 1 < argc && opts.parse(arg, argv[i+1])) ++i;
+        else throw std::runtime_error("invalid replay option or missing value: " + std::string(arg));
     }
     std::ifstream file(argv[0], std::ios::binary | std::ios::ate);
     if (!file) throw std::runtime_error("cannot open gemutrace");
@@ -90,7 +93,10 @@ int replay_main(int argc, char **argv, bool diff) {
         for (auto n : d.uniforms) std::cerr << " 0x" << n;
         std::cerr << std::dec << '\n';
     }
+    auto profiler = opts.open();
+    if (profiler) d.csd = profiler->begin(d.csd, d.entry, reverse);
     auto result = qpu::replay(d);
+    if (profiler) profiler->finish();
     if (output) dump(output, result);
     size_t count = 0, writable = 0;
     for (size_t i = 0; i < d.buffers.size(); ++i) {

@@ -1,7 +1,6 @@
 #pragma once
 
-#include <gemu/device.h>
-#include <gemu/v3d.hpp>
+#include <gemu/profile.hpp>
 #include "../memory.hpp"
 
 namespace gpuemu::v3d {

@@ -2,6 +2,8 @@
 // The BSP owns CUdeviceptr ranges, packing, program residency and synchronization.
 // This boundary receives only GPD3 bytes and a g2d_cl_dispatch_req_t.
 #include "v3d/image.hpp"
+#include "request.h"
+#include <gemu/profile.hpp>
 #include <g2dclient/g2dclient.h>
 #include <kuda.h>
 
@@ -61,9 +63,11 @@ struct Submission {
     std::map<int, Mapping> mapped;
     uint32_t next = 0x40000000;
     gemu_fence fence = 0;
+    Profiler *profiler = nullptr;
 
     explicit Submission(gemu_v3d_context *device) : ctx(device) {}
     ~Submission() {
+        if (profiler) profiler->cancel();
         if (fence) gemu_fence_free(ctx, fence);
         for (const auto &[id, bo] : mapped)
             if (bo.handle) gemu_bo_free(ctx, bo.handle);
@@ -99,12 +103,27 @@ struct Submission {
             bindings.push_back(address + uint32_t(c.addr));
         }
         const auto &g = req.wg_count;
+        if (std::getenv("GEMU_KUDA_REQUESTS")) {
+            uint32_t hashes[4]{};
+            for (unsigned i = 0; i < req.num_args; ++i) {
+                const auto &a = req.args[i];
+                if (a.shm_id != req.unif.shm_id)
+                    hashes[i] = request_hash(segment(a).data(), a.size);
+            }
+            print_request(&req, params.data(), hashes);
+        }
         auto stage = bind_gpd3(programs.at(req.prog_handle), params, bindings,
                                {g[0], g[1], g[2]}, req.wg_size);
         const auto &p = stage.program;
         auto code = upload(-1, p.code.data(), p.code.size() * 8, GEMU_EXEC);
         auto unif = upload(-2, p.uniforms.data(), p.uniforms.size() * 4, GEMU_READ);
         auto job = make_csd(stage, code, unif);
+        if (auto path = std::getenv("GEMU_KUDA_PROFILE")) {
+            // The serialized BSP sees handles, not module entry names.
+            static Profiler stream(path, nullptr);
+            profiler = &stream;
+            job = profiler->begin(job, "handle=" + std::to_string(req.prog_handle));
+        }
         check(gemu_submit_csd(ctx, &job, &fence));
         auto status = gemu_fence_wait(ctx, fence);
         gemu_fence_info info;
@@ -118,6 +137,8 @@ struct Submission {
             check(gemu_bo_unmap(ctx, bo.handle));
         }
         require(status == GEMU_OK && info.state == GEMU_COMPLETE, info.error);
+        if (profiler) profiler->finish();
+        profiler = nullptr;
         if (std::getenv("GEMU_KUDA_TRACE"))
             std::fprintf(stderr, "GEMU CL_DISPATCH=0 handle=%d groups=%u,%u,%u local=%u "
                          "fence=complete waves=%u steps=%llu\n", req.prog_handle, g[0], g[1],
@@ -154,6 +175,8 @@ int g2d_shm_alloc_phy(uint32_t bytes, int *id, uint32_t **pixels, ewokos_addr_t 
         *id = next_id++;
         auto &words = segments.try_emplace(*id, (bytes + 3u) / 4).first->second;
         *pixels = words.data();
+        if (std::getenv("GEMU_KUDA_REQUESTS"))
+            std::printf("segment=%d bytes=%u\n", *id, bytes);
         // Host-only identity token. Never passed to a QPU as an address.
         *phy = uintptr_t(*pixels);
         return G2D_OK;

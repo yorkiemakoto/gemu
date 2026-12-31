@@ -6,8 +6,17 @@ set -euo pipefail
 inputs=${1:?pass the prepared input directory}
 clients=${2:-build-p24-board}
 [[ $PI_HOST =~ ^[a-zA-Z0-9_.-]+$ && $PI_HOST != -* ]]
-[[ -x $clients/kuda_graph && -x $clients/kuda_check ]]
-python3 -B "$(dirname "$0")/verify.py" --inputs "$inputs"
+client=kuda_check
+launches=15
+if [[ ${3:-} == --batch ]]; then
+    client=kuda_batch
+    launches=16
+    python3 -B "$(dirname "$0")/../p25/cases.py" "$inputs"
+else
+    [[ -x $clients/kuda_graph ]]
+    python3 -B "$(dirname "$0")/verify.py" --inputs "$inputs"
+fi
+[[ -x $clients/$client ]]
 opts=(-o HostName="$PI_HOST" -o HostKeyAlias="$PI_ALIAS" -o StrictHostKeyChecking=yes
       -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=7)
 if [[ -n ${PI_SSH_CONFIG:-} ]]; then opts+=(-F "$PI_SSH_CONFIG"); fi
@@ -36,15 +45,17 @@ upload() {
     scp -q "${opts[@]}" "$1" "$target:$dir/$2"
     board "md5sum $dir/$2" | grep "$(md5 -q "$1")"
 }
-upload "$clients/kuda_graph" kuda_graph
-upload "$clients/kuda_check" kuda_check
+if [[ $client == kuda_check ]]; then upload "$clients/kuda_graph" kuda_graph; fi
+upload "$clients/$client" kuda_check
 for file in ops.v3d probes.v3d input.bin; do upload "$inputs/$file" "$file"; done
-board "cd $dir; $dir/kuda_graph $dir/ops.v3d" > "$out/graph.log" || grep -q '^RASPI5_V3D_GRAPH_OK' "$out/graph.log"
-cat "$out/graph.log"
-grep -q '^RASPI5_V3D_GRAPH_OK' "$out/graph.log"
+if [[ $client == kuda_check ]]; then
+    board "cd $dir; $dir/kuda_graph $dir/ops.v3d" > "$out/graph.log" || grep -q '^RASPI5_V3D_GRAPH_OK' "$out/graph.log"
+    cat "$out/graph.log"
+    grep -q '^RASPI5_V3D_GRAPH_OK' "$out/graph.log"
+fi
 board "cd $dir; $dir/kuda_check" > "$out/check.log" || grep -q '^PASS ' "$out/check.log"
 cat "$out/check.log"
-grep -q '^PASS launches=15 fallback=none' "$out/check.log"
+grep -q "^PASS launches=$launches fallback=none" "$out/check.log"
 scp -q "${opts[@]}" "$target:$dir/output.bin" "$out/output.bin"
 board "md5sum $dir/output.bin" | grep "$(md5 -q "$out/output.bin")"
-python3 -B "$(dirname "$0")/verify.py" "$inputs" --pi "$out"
+if [[ $client == kuda_check ]]; then python3 -B "$(dirname "$0")/verify.py" "$inputs" --pi "$out"; fi
