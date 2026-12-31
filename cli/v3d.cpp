@@ -1,4 +1,4 @@
-#include <gpuemu/v3d.hpp>
+#include <gemu/v3d.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -12,14 +12,14 @@
 #include <stdexcept>
 
 namespace {
-namespace qpu = gpuemu::v3d;
+namespace qpu = gemu::v3d;
 using Words = std::vector<uint32_t>;
 
 constexpr char usage[] =
-    "usage: gpuemu v3d disasm FILE [--entry NAME | --hex]\n"
-    "       gpuemu v3d run FILE [--hex] [--single] [--uniform U32] [--buffer SPEC]\n"
-    "       gpuemu v3d run FILE --entry NAME [--size N] [--arg U32] [--buffer SPEC]\n"
-    "       gpuemu v3d run FILE --entry NAME --check MODE [--size N]\n"
+    "usage: gemu v3d disasm FILE [--entry NAME | --hex]\n"
+    "       gemu v3d run FILE [--hex] [--single] [--uniform U32] [--buffer SPEC]\n"
+    "       gemu v3d run FILE --entry NAME [--size N] [--arg U32] [--buffer SPEC]\n"
+    "       gemu v3d run FILE --entry NAME --check MODE [--size N]\n"
     "\n"
     "Raw QPU code defaults to little-endian binary and one SIMD16 wave.\n"
     "  --hex           Read one 16-digit hexadecimal word per line.\n"

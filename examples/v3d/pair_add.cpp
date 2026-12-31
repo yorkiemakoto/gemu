@@ -1,4 +1,4 @@
-#include <gpuemu/v3d.hpp>
+#include <gemu/v3d.hpp>
 
 #include <array>
 #include <bit>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace qpu = gpuemu::v3d;
+namespace qpu = gemu::v3d;
 
 int main(int argc, char **argv) {
     try {

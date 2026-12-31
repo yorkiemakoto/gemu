@@ -1,13 +1,13 @@
-# GPUEMU
+# GEMU
 
-English · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
+English · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [GitHub](https://github.com/yorkiemakoto/gemu)
 
-GPUEMU runs one-dimensional SIMD16 compute programs on a CPU. Use it to test small kernels against a CPU reference, inspect QPU instructions and reproduce memory faults without a GPU.
+GEMU runs one-dimensional SIMD16 compute programs on a CPU. Use it to test small kernels against a CPU reference, inspect QPU instructions and reproduce memory faults without a GPU.
 
 | Backend | Input | Interface |
 | --- | --- | --- |
-| [GPUEMU-V1 (P0)](docs/en/isa.md) | Experimental 64-bit instructions in hex text, unsigned 32-bit arithmetic | `gpuemu run` · [C11 ABI](include/gpuemu/gpuemu.h) |
-| [V3D 7.1 (P1)](docs/en/v3d-p1.md) | A subset of native QPU integer and FP32 instructions, raw or in kudacc KFAT/KVD7 images | `gpuemu v3d run` / `disasm` · [C++20 API](include/gpuemu/v3d.hpp) |
+| [GPUEMU-V1 (P0)](docs/isa.md) | Experimental 64-bit instructions in hex text, unsigned 32-bit arithmetic | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
+| [V3D 7.1 (P1)](docs/v3d-p1.md) | A subset of native QPU integer and FP32 instructions, raw or in kudacc KFAT/KVD7 images | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
 
 ## Build and test
 
@@ -19,13 +19,15 @@ cmake --build build-release
 ctest --test-dir build-release --output-on-failure
 ```
 
-The build produces `build-release/gpuemu` and `build-release/libgpuemu.a`. See [validation](docs/validation.md) for the tested host and optional EwokOS suites.
+The build produces `build-release/gemu` and `build-release/libgemu.a`. See [validation](docs/validation.md) for the tested host and optional EwokOS suites.
+
+Existing `gpuemu` commands and library clients still work. Keep the `GPUEMU-V1` header in program files. See [compatibility](docs/api.md#compatibility) for the old and new names.
 
 ## Run a program on each backend
 
 ```sh
-./build-release/gpuemu run examples/reduce_sum
-./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
+./build-release/gemu run examples/reduce_sum
+./build-release/gemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
 ```
 
 ```text
@@ -38,16 +40,16 @@ Both programs reduce 1,003 values to 63, then 4, then 1. [V1](examples/reduce_su
 ## Inspect native code
 
 ```sh
-./build-release/gpuemu --help
-./build-release/gpuemu v3d --help
-./build-release/gpuemu v3d disasm examples/v3d/lanes.bin
-./build-release/gpuemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
+./build-release/gemu --help
+./build-release/gemu v3d --help
+./build-release/gemu v3d disasm examples/v3d/lanes.bin
+./build-release/gemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
 ```
 
 The raw program writes lane IDs `0x0` through `0xf` in 11 steps. `OK` reports execution only. Add `--trace` to inspect each instruction on stderr.
 
 ## Scope
 
-Execution is synchronous. P1 lacks barriers, atomics and shared memory. GPUEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance. Validation covers host results only. Hardware equivalence remains unverified.
+Execution is synchronous. P1 lacks barriers, atomics and shared memory. GEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance. Validation covers host results only. Hardware equivalence remains unverified.
 
-[Execution model](docs/en/architecture.md) · [Library examples](docs/en/api.md) · [Tracing and errors](docs/en/debugging.md)
+[Execution model](docs/architecture.md) · [Library examples](docs/api.md) · [Tracing and errors](docs/debugging.md)

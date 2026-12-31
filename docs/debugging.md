@@ -1,16 +1,16 @@
-# 跟踪指令与定位故障
+# Trace an instruction and diagnose a failure
 
-[文档索引](README.md) · [English](en/debugging.md) · [支持矩阵](v3d-p1.md)
+[Documentation](README.md) · [简体中文](debugging.zh-CN.md) · [Support matrix](v3d-p1.md)
 
-[Release 构建](../README.zh-CN.md)完成后在仓库根目录执行。CLI 向标准错误流报告错误，退出码为 1。`--trace` 用于 V3D 运行模式，V1 可根据错误中的轮次、组号、PC 和通道定位。
+Run from the repository root after the [Release build](../README.md). CLI errors go to stderr and return exit code 1. `--trace` is a V3D run option. For V1, use the pass, group, PC and lane in the diagnostic.
 
-## 跟踪一次写入
+## Follow a store
 
-[lanes.bin](../examples/v3d/lanes.bin) 和 [lanes.hex](../examples/v3d/lanes.hex) 表示同样的 11 条指令。反汇编展示静态代码，跟踪则按实际执行顺序，在每条指令生效前输出状态。
+[lanes.bin](../examples/v3d/lanes.bin) and [lanes.hex](../examples/v3d/lanes.hex) encode the same 11 words. Disassembly shows static code. The trace shows instructions in execution order, before their effects.
 
 ```sh
-./build-release/gpuemu v3d disasm examples/v3d/lanes.bin
-./build-release/gpuemu v3d run examples/v3d/lanes.hex --hex \
+./build-release/gemu v3d disasm examples/v3d/lanes.bin
+./build-release/gemu v3d run examples/v3d/lanes.hex --hex \
   --uniform 0x1000 --buffer 0x1000:16 --trace 2>build-release/lanes.trace
 head -n 3 build-release/lanes.trace
 ```
@@ -21,39 +21,39 @@ group=0 wave=0 u=1 A=0x0 pc=1 word=0x39e022c67c103102 shl rf6, rf4, 0x2 ; mov tm
 group=0 wave=0 u=1 A=0x0 pc=2 word=0x3800318c3803f146 add tmua, rf5, rf6 ; nop
 ```
 
-`group` 和 `wave` 从 0 开始，`u` 是下一个 uniform 的索引，`A` 是 16 条通道的 A 标志掩码。用 `pc` 和 `word` 对照反汇编。首条指令将通道号写到 rf4，并将 uniform 广播到 rf5。PC 1 将通道号乘 4 得到字节偏移，同时暂存要写入的通道号。PC 2 提交目标地址。标准输出显示 `0x0` 至 `0xf` 共 16 个字，以及 `steps=11`。
+`group` and `wave` are zero-based. `u` is the next uniform index. `A` is the 16-lane predicate mask for flag A. Match `pc` and `word` against the disassembly. The first word writes lane IDs to rf4 and broadcasts the uniform to rf5. PC 1 multiplies each ID by four for the byte offset and queues the ID as store data. PC 2 submits the address. Stdout shows 16 words from `0x0` through `0xf` and `steps=11`.
 
-## 复现一次越界写入
+## Reproduce an out-of-bounds write
 
-以下命令会按预期失败。
+This command intentionally fails.
 
 ```sh
-./build-release/gpuemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:15
+./build-release/gemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:15
 ```
 
 ```text
-gpuemu: group=0 wave=0 pc=2 word=0x3800318c3803f146: TMU lane=15 out of bounds address=0x103c bytes=4 base=0x103c
+gemu: group=0 wave=0 pc=2 word=0x3800318c3803f146: TMU lane=15 out of bounds address=0x103c bytes=4 base=0x103c
 ```
 
-最后一条通道写入 `0x1000 + 15 × 4`，恰好是 15 个字的映射结束后的首地址。改回 `--buffer 0x1000:16` 即可。运行时故障前的写入会保留，通过库重试时先重置借用的存储。
+The last lane writes at `0x1000 + 15 × 4`. A 15-word mapping ends just before that address. Restore `--buffer 0x1000:16`. Previous stores may remain after a runtime fault. Reset borrowed memory before retrying through the library.
 
-## 区分预算耗尽与校验失败
+## Distinguish budget exhaustion from a wrong result
 
-以下命令请分别执行，退出码均应为 1。
+Run these separately. Each should exit 1.
 
 ```sh
-./build-release/gpuemu run examples/vector_add --size 17 --max-steps 6
-./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum --max-steps 3
-./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry pair_add --check mul
+./build-release/gemu run examples/vector_add --size 17 --max-steps 6
+./build-release/gemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum --max-steps 3
+./build-release/gemu v3d run examples/v3d/kernels.v3d --entry pair_add --check mul
 ```
 
-| 现象 | 判断与检查 |
+| Symptom | Interpretation and next check |
 | --- | --- |
-| `pass=1 group=1 pc=0` | 第一组 V1 用完六步，第二组还需六步。改用 `--max-steps 12` 重试。 |
-| `wave=0 pc=3`、`step limit reached` | 剩余预算不够执行下一条 QPU 指令。先用短跟踪排查循环，再提高预算。默认归约需 3322 步。 |
-| `CPU mismatch index=0` | 加法内核使用了乘法参考。改用 `--check add`，再确认参数顺序。 |
-| `kernel not found` 或 `invalid KVD7 records` | 核对区分大小写的入口名和镜像版本。未指定 `--entry` 时 CLI 按原始代码读取。 |
-| `uniform stream exhausted` | 核对重复传入的 `--uniform` 及分支消耗。镜像模式下检查参数与元数据。 |
-| `unsupported` 或 `missing thread end` | 核对 ISA 代际、PC、原始字和 THRSW 序列。`--single` 只用于单段原始程序。 |
+| `pass=1 group=1 pc=0` | Six instructions completed the first V1 group. The second group needs six more. Retry with `--max-steps 12`. |
+| `wave=0 pc=3`, `step limit reached` | The next QPU word exceeded the remaining budget. Inspect a short trace for loops before increasing it. The default reduction needs 3,322 steps. |
+| `CPU mismatch index=0` | The addition kernel ran with a multiplication reference. Use `--check add` and verify argument order. |
+| `kernel not found` or `invalid KVD7 records` | Check the exact case-sensitive entry and image version. Without `--entry` the CLI interprets input as raw code. |
+| `uniform stream exhausted` | Check repeated `--uniform` words and branch consumption. For images, inspect bound arguments and metadata. |
+| `unsupported` or `missing thread end` | Check the ISA generation, PC, raw word and THRSW sequence. `--single` is for single-segment raw programs only. |
 
-报告问题时，请提供完整命令、输入标识、首个故障 PC 和简短跟踪，详见[贡献指南](../CONTRIBUTING.zh-CN.md)。
+For a report, include the exact command, input identity, first failing PC and a short trace. See [contributing](../CONTRIBUTING.md).

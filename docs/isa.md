@@ -1,56 +1,57 @@
-# GPUEMU-V1 实验指令集
+# GPUEMU-V1 instruction set
 
-[文档索引](README.md) · [English](en/isa.md) · [C ABI](api.md)
+[Documentation](README.md) · [简体中文](isa.zh-CN.md) · [C ABI](api.md)
 
-## 运行文本程序
+## Run a text program
 
 ```sh
-./build-release/gpuemu run examples/vector_add
-./build-release/gpuemu run examples/vector_mul
-./build-release/gpuemu run examples/reduce_sum --size 17
+./build-release/gemu run examples/vector_add
+./build-release/gemu run examples/vector_mul
+./build-release/gemu run examples/reduce_sum --size 17
 ```
 
-三次输出的 checksum 依次是 `1511521`、`674194534` 和 `153`。前两个程序使用默认的 1003 个输入。`--size` 接受 1 到 4194304 的十进制整数。CLI 生成 `A[i] = i + 1` 和 `B[i] = 2*i + 3`，依次把 A、B 和输出绑定到槽 0、1、2。
+The checksums are `1511521`, `674194534` and `153`. The first two programs use 1,003 inputs. Specify `--size` in decimal from 1 to 4,194,304. The CLI generates `A[i] = i + 1` and `B[i] = 2*i + 3`. It puts A, B and the output in slots 0, 1 and 2.
 
-## 编码
+## CLI file format
 
-C ABI 接收 1 至 65536 个 `uint64_t` 数值，PC 是从 0 开始的指令序号。每条指令 64 位，最低位为 bit 0。寄存器字段取值 0 至 15，未使用的字段必须填 0。
+The first line must be `GPUEMU-V1 <elements|groups> <add|mul|sum>`. Remaining lines contain one 16-digit hex instruction each, most significant digit first, without `0x`. Blank lines after the header and `#` comments are allowed.
 
-| 位 | 63…32 | 31…24 | 23…16 | 15…8 | 7…0 |
+- `elements` produces one value per input in one pass. [vector_add](../examples/vector_add) and [vector_mul](../examples/vector_mul) differ at PC 3 and in their reference selection.
+- `groups` produces one value per group. [reduce_sum](../examples/reduce_sum) keeps only lane 0 after reduction and stores by group index. The CLI reuses slot 2 as the next slot 0 and leaves slot 1 unchanged. Size 17 produces partials 136 and 17, then 153. Even size 1 runs once.
+- `add`, `mul` and `sum` select the CPU comparison. Execution is determined by the instruction stream. A wrong output shape or value fails verification.
+
+## Encoding
+
+The [C encoder](../include/gemu/v1.h) packs each instruction into a `uint64_t`. [Decoding](../src/v1.cpp) requires 1–65,536 words, register indices 0–15 and zero in unused fields. The PC is a zero-based word index.
+
+| Bits | 63…32 | 31…24 | 23…16 | 15…8 | 7…0 |
 | --- | --- | --- | --- | --- | --- |
-| 字段 | imm | b | a | dst | op |
+| Field | imm | b | a | dst | op |
 
-例如 `gpuemu_v1_word(GPUEMU_ADD, 3, 1, 2, 0)` 对应 `0000000002010310`，把 r1 和 r2 的和存入 r3。见 [编码器](../include/gpuemu/v1.h) 和 [解码检查](../src/v1.cpp)。
+For example, `gemu_v1_word(GEMU_ADD, 3, 1, 2, 0)` produces `0000000002010310`, adding r1 and r2 into r3.
 
-## 执行模型
+## Semantics
 
-`threads` 为 1 至 2³²−1。每组新建 16 条通道，每条有 16 个清零的 uint32 寄存器，r0 可写。共享 PC 初始为 0，掩码仅启用 `16 * group + lane < threads` 的通道。除控制流外，指令只读写活跃通道。算术按模 2³² 运算，比较为无符号。
+The launch accepts 1 to 2³²−1 threads. Each group starts at PC 0 with 16 lanes, each with 16 zeroed `uint32_t` registers including writable r0. Only lanes with `16 * group + lane < threads` start active. Data instructions affect active lanes. Arithmetic wraps modulo 2³² and comparisons are unsigned.
 
-| op（十六进制） | 指令 | 使用字段 | 语义 |
+| Hex op | Instruction | Fields | Effect |
 | --- | --- | --- | --- |
-| 01 | END | 无 | 完成本组 |
+| 01 | END | — | Complete this group |
 | 02 | MOVI | dst, imm | r[dst] ← imm |
-| 03 | TID | dst | 全局索引 16 × group + lane |
-| 04 | LANE | dst | 组内通道号 0…15 |
-| 05 | GROUP | dst | 从 0 开始的组号 |
+| 03 | TID | dst | Global index 16 × group + lane |
+| 04 | LANE | dst | Lane index 0–15 |
+| 05 | GROUP | dst | Zero-based group index |
 | 10 | ADD | dst, a, b | r[dst] ← r[a] + r[b] |
 | 11 | MUL | dst, a, b | r[dst] ← r[a] × r[b] |
 | 12 | SUB | dst, a, b | r[dst] ← r[a] − r[b] |
-| 13 | LT | dst, a, b | r[a] < r[b] 时写 1，否则写 0 |
-| 20 | LD | dst, a, imm | 从 buffers[imm] + 4 × r[a] 读 32 位至 r[dst] |
-| 21 | ST | a, b, imm | 将 r[a] 写至 buffers[imm] + 4 × r[b] |
-| 30 | MASK | a | 仅保留 r[a] 非零的活跃通道，本组内不可重启 |
-| 31 | JMP | imm | PC ← imm |
-| 32 | BANY | a, imm | 至少一条活跃通道的 r[a] 非零时，全组跳至 imm |
-| 40 | REDUCE_ADD | dst, a | 先求所有活跃通道 r[a] 的和，再广播至所有活跃通道 r[dst] |
+| 13 | LT | dst, a, b | Write 1 if r[a] < r[b], else 0 |
+| 20 | LD | dst, a, imm | Load a word from buffers[imm] + 4 × r[a] into r[dst] |
+| 21 | ST | a, b, imm | Store r[a] at buffers[imm] + 4 × r[b] |
+| 30 | MASK | a | Permanently disable lanes with r[a] equal to zero |
+| 31 | JMP | imm | Jump to absolute PC imm |
+| 32 | BANY | a, imm | Jump if any active lane has nonzero r[a] |
+| 40 | REDUCE_ADD | dst, a | Sum all active r[a] before broadcasting to active r[dst] |
 
-LD/ST 的 imm 为 0、1 或 2。绑定地址与偏移按 uint64 计算，4 字节小端访存，禁止回绕。跳转目标是程序内的绝对 PC，无延迟槽。其余情况 PC 加 1。掩码为空时 BANY 不跳，JMP 和 END 仍然生效。没有隐式 END，走出程序即报错。
+LD and ST select slots 0–2. Addresses are 64-bit and cannot wrap. Words are 4-byte aligned and little-endian. Branches use absolute PCs with no delay slots. Otherwise PC advances by one. With an empty mask BANY falls through, JMP and END still work. Falling off the end is an error.
 
-每成功执行一条指令计一步，包括 END 和空掩码下的指令。`max_steps` 限制整个派发，C API 中 0 选用设备默认值。CLI 的 `--max-steps` 接受十进制正整数，预算分摊到所有派发，耗尽后不再启动下一轮。详见[预算耗尽示例](debugging.md)。
-
-## CLI 文件
-
-首行是 `GPUEMU-V1 <elements|groups> <add|mul|sum>`，随后每行一个恰好 16 位的十六进制数，高位在左，无 `0x`。支持空行和 `#` 行内注释。首行第二项控制输出形状，第三项只选择 CPU 校验公式。文件名、注释和校验公式均不参与解码。
-
-- `elements` 派发一次，结果长度与输入相同。[向量加](../examples/vector_add) 与 [向量乘](../examples/vector_mul) 使用槽 0、1 的输入和槽 2 的输出，区别在 PC 3 的运算指令。
-- `groups` 每组产生一个结果。每轮分配新输出，将上一轮槽 2 作为下一轮槽 0，槽 1 保持原值。即使长度是 1 也执行一轮。[求和](../examples/reduce_sum) 在 REDUCE_ADD 后仅保留 lane 0，按组号写出部分和。长度 17 的首轮写出 136 和 17，末轮写出 153。
+Every successful instruction counts one step, including END and instructions with an empty mask. The C API accepts `max_steps = 0` for the default. CLI `--max-steps` requires a positive decimal integer and applies across passes. See [budget failures](debugging.md).

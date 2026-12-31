@@ -1,5 +1,5 @@
-#include <gpuemu/gpuemu.h>
-#include <gpuemu/v1.h>
+#include <gemu/gemu.h>
+#include <gemu/v1.h>
 
 #include <charconv>
 #include <fstream>
@@ -17,14 +17,14 @@ namespace {
 using Words = std::vector<uint32_t>;
 
 constexpr char usage[] =
-    "usage: gpuemu run FILE [--size N] [--max-steps N]\n"
-    "       gpuemu v3d run FILE [OPTIONS]\n"
-    "       gpuemu v3d disasm FILE [--entry NAME | --hex]\n"
+    "usage: gemu run FILE [--size N] [--max-steps N]\n"
+    "       gemu v3d run FILE [OPTIONS]\n"
+    "       gemu v3d disasm FILE [--entry NAME | --hex]\n"
     "\n"
     "run       Execute a GPUEMU-V1 text program and check the result on the CPU.\n"
     "          --size N       1..4194304 elements (default 1003)\n"
     "          --max-steps N  Total SIMD instruction budget (default 10000000)\n"
-    "v3d       Run or disassemble V3D 7.1 QPU code. See gpuemu v3d --help.";
+    "v3d       Run or disassemble V3D 7.1 QPU code. See gemu v3d --help.";
 
 struct Example {
     bool per_group;
@@ -35,7 +35,7 @@ struct Example {
 struct Options {
     const char *path;
     uint32_t size = 1003;
-    uint64_t limit = gpuemu_get_device()->default_max_steps;
+    uint64_t limit = gemu_get_device()->default_max_steps;
 };
 
 Options parse_args(int argc, char **argv) {
@@ -91,7 +91,7 @@ Example load(const std::string &path) {
         if (token.size() != 16 || error != std::errc{} || end != token.data() + token.size() ||
             (fields >> extra))
             invalid("expected exactly one 16-digit hex instruction");
-        if (example.code.size() == GPUEMU_V1_MAX_WORDS) invalid("program too long");
+        if (example.code.size() == GEMU_V1_MAX_WORDS) invalid("program too long");
         example.code.push_back(word);
     }
     if (input.bad() || !input.eof()) invalid("read error");
@@ -99,15 +99,15 @@ Example load(const std::string &path) {
     return example;
 }
 
-void require(gpuemu_status status) {
-    if (status != GPUEMU_OK) throw std::runtime_error(gpuemu_last_error());
+void require(gemu_status status) {
+    if (status != GEMU_OK) throw std::runtime_error(gemu_last_error());
 }
 
-gpuemu_addr buffer(gpuemu_context *ctx, size_t count, const uint32_t *initial = nullptr) {
-    gpuemu_addr base = 0;
+gemu_addr buffer(gemu_context *ctx, size_t count, const uint32_t *initial = nullptr) {
+    gemu_addr base = 0;
     const auto bytes = count * sizeof(uint32_t);
-    require(gpuemu_alloc(ctx, bytes, &base));
-    if (initial) require(gpuemu_upload(ctx, base, initial, bytes));
+    require(gemu_alloc(ctx, bytes, &base));
+    if (initial) require(gemu_upload(ctx, base, initial, bytes));
     return base;
 }
 
@@ -119,10 +119,10 @@ struct Result {
 };
 
 Result run(const Example &example, const Words &a, const Words &b, uint64_t limit) {
-    const auto *device = gpuemu_get_device();
-    gpuemu_context *raw = nullptr;
-    require(gpuemu_create_context(device, &raw));
-    std::unique_ptr<gpuemu_context, decltype(&gpuemu_destroy_context)> ctx(raw, gpuemu_destroy_context);
+    const auto *device = gemu_get_device();
+    gemu_context *raw = nullptr;
+    require(gemu_create_context(device, &raw));
+    std::unique_ptr<gemu_context, decltype(&gemu_destroy_context)> ctx(raw, gemu_destroy_context);
     auto input = buffer(ctx.get(), a.size(), a.data());
     const auto second = buffer(ctx.get(), b.size(), b.data());
 
@@ -134,22 +134,22 @@ Result run(const Example &example, const Words &a, const Words &b, uint64_t limi
         if (result.steps == limit)
             throw std::runtime_error("step limit reached before pass=" +
                                      std::to_string(result.passes + 1) + " group=0 pc=0");
-        const gpuemu_launch job{example.code.data(), example.code.size(), count,
+        const gemu_launch job{example.code.data(), example.code.size(), count,
                                 {input, second, output}, limit - result.steps};
-        gpuemu_stats stats{};
+        gemu_stats stats{};
         ++result.passes;
-        if (gpuemu_dispatch(ctx.get(), &job, &stats) != GPUEMU_OK)
+        if (gemu_dispatch(ctx.get(), &job, &stats) != GEMU_OK)
             throw std::runtime_error("pass=" + std::to_string(result.passes) + " " +
-                                     gpuemu_last_error());
+                                     gemu_last_error());
         result.steps += stats.steps;
         result.groups += stats.groups;
-        require(gpuemu_free(ctx.get(), input));
+        require(gemu_free(ctx.get(), input));
         input = output;
         count = outputs;
     } while (example.per_group && count > 1);
 
     result.values.resize(count);
-    require(gpuemu_download(ctx.get(), result.values.data(), input, count * sizeof(uint32_t)));
+    require(gemu_download(ctx.get(), result.values.data(), input, count * sizeof(uint32_t)));
     return result;
 }
 
@@ -195,13 +195,13 @@ int main(int argc, char **argv) {
         verify(example.check, a, b, result.values);
         const auto checksum = std::accumulate(result.values.begin(), result.values.end(), uint64_t{0});
         std::cout << "PASS " << opts.path << " n=" << opts.size << " SIMD="
-                  << gpuemu_get_device()->simd_width << " passes=" << result.passes
+                  << gemu_get_device()->simd_width << " passes=" << result.passes
                   << " groups=" << result.groups << " steps=" << result.steps
                   << " outputs=" << result.values.size() << " checksum=" << checksum
                   << " cpu_match=yes\n";
         return 0;
     } catch (const std::exception &e) {
-        std::cerr << "gpuemu: " << e.what() << '\n';
+        std::cerr << "gemu: " << e.what() << '\n';
         return 1;
     }
 }

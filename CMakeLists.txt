@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(gpuemu VERSION 0.1.0 LANGUAGES C CXX)
+project(gemu VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -8,26 +8,45 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(GPUEMU_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+# Accept legacy options from existing build directories and command lines.
+# Keep the fallback out of the cache so later edits to the old option still work.
+function(gemu_setting key type default_value description)
+    if(DEFINED GPUEMU_${key} AND NOT DEFINED GEMU_${key})
+        set(GEMU_${key} "${GPUEMU_${key}}" PARENT_SCOPE)
+    else()
+        set(GEMU_${key} "${default_value}" CACHE ${type} "${description}")
+    endif()
+endfunction()
+
+gemu_setting(SANITIZE BOOL OFF "Enable AddressSanitizer and UndefinedBehaviorSanitizer")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
-    if(GPUEMU_SANITIZE)
+    if(GEMU_SANITIZE)
         add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer
                             -fno-sanitize-recover=all)
         add_link_options(-fsanitize=address,undefined)
     endif()
-elseif(GPUEMU_SANITIZE)
-    message(FATAL_ERROR "GPUEMU_SANITIZE requires Clang or GCC")
+elseif(GEMU_SANITIZE)
+    message(FATAL_ERROR "GEMU_SANITIZE requires Clang or GCC")
 endif()
 
-add_library(gpuemu_lib STATIC src/api.cpp src/memory.cpp src/v1.cpp src/interpreter.cpp
+# Build both spellings from the same objects. Each name remains a real build
+# target and a standalone artifact for clients linking outside CMake.
+add_library(gemu_objects OBJECT src/gemu.cpp src/api.cpp src/memory.cpp src/v1.cpp src/interpreter.cpp
             src/v3d/decode.cpp src/v3d/execute.cpp src/v3d/image.cpp)
-target_include_directories(gpuemu_lib PRIVATE src)
-set_target_properties(gpuemu_lib PROPERTIES OUTPUT_NAME gpuemu)
-target_include_directories(gpuemu_lib PUBLIC include)
+target_include_directories(gemu_objects PRIVATE src include)
+add_library(gemu_cli_objects OBJECT cli/main.cpp cli/v3d.cpp)
+target_include_directories(gemu_cli_objects PRIVATE include)
 
-add_executable(gpuemu cli/main.cpp cli/v3d.cpp)
-target_link_libraries(gpuemu PRIVATE gpuemu_lib)
+foreach(name IN ITEMS gemu gpuemu)
+    add_library(${name}_lib STATIC $<TARGET_OBJECTS:gemu_objects>)
+    set_target_properties(${name}_lib PROPERTIES OUTPUT_NAME ${name})
+    target_include_directories(${name}_lib PUBLIC include)
+
+    add_executable(${name} $<TARGET_OBJECTS:gemu_cli_objects>)
+    target_link_libraries(${name} PRIVATE ${name}_lib)
+endforeach()
+add_library(gemu::gemu ALIAS gemu_lib)
 
 include(CTest)
 if(BUILD_TESTING)

@@ -1,0 +1,67 @@
+# 验证记录
+
+[文档索引](README.zh-CN.md) · [English](validation.md) · [V3D 支持矩阵](v3d-p1.zh-CN.md)
+
+## 主机结果
+
+macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
+
+| 构建 | 仓库样本 | 含两版镜像 |
+| --- | ---: | ---: |
+| Release | 96/96 | 132/132 |
+| Debug + ASan/UBSan | 96/96 | 132/132 |
+
+[CTest](../tests/CMakeLists.txt) 基线默认有 92 项测试。加入命令行帮助与 C++ 示例后为 94 项，改名为 GEMU 时又增加了两项兼容性测试，共 96 项。两版可选镜像分别增加 23 和 13 项。结果仅来自主机，尚未复验 Linux，也未做同一二进制的真机差分。测试数量和步数不能用于推断 GPU 性能。
+
+## 复现
+
+Release 见[快速开始](../README.zh-CN.md)。使用带有相应运行库的 Clang 或 GCC，在独立目录中启用地址和未定义行为检查。
+
+```sh
+cmake -S . -B build-sanitize -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGEMU_SANITIZE=ON
+cmake --build build-sanitize
+ctest --test-dir build-sanitize --output-on-failure
+```
+
+外部镜像不随仓库分发。先把 `OPS55` 和 `OPS39` 设为对应 `ops.v3d` 文件的绝对路径，再执行下列命令。也可只传其中一个 CMake 文件选项。新建构建目录可避免沿用旧路径。
+
+| 变量 | 内核数 | KVD7 记录长度 | KFAT SHA-256 |
+| --- | ---: | ---: | --- |
+| `OPS55` | 55 | 584 B | `cc20e0edacb93aa97ac535dc00dda697e688cf65751f67ea18a5d7b3cf699df9` |
+| `OPS39` | 39 | 580 B | `00586f9d0213b47cfc0e86036f38fc6fb0f651b6ea1ac40bc3657e967a570498` |
+
+```sh
+cmake -S . -B build-extra -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DGEMU_EWOKOS_IMAGE="$OPS55" -DGEMU_EWOKOS_LEGACY_IMAGE="$OPS39"
+cmake --build build-extra
+ctest --test-dir build-extra --output-on-failure
+
+cmake -S . -B build-extra-san -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGEMU_SANITIZE=ON \
+  -DGEMU_EWOKOS_IMAGE="$OPS55" -DGEMU_EWOKOS_LEGACY_IMAGE="$OPS39"
+cmake --build build-extra-san
+ctest --test-dir build-extra-san --output-on-failure
+```
+
+## 验证依据
+
+| 测试 | 验证内容 |
+| --- | --- |
+| [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | 新旧 C 接口共用上下文、C++ 类型兼容、两套命令的输出与错误一致 |
+| [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C 链接、借用存储、区间边界、溢出、掩码、控制流、出错进度和重复执行 |
+| [`cli.*`](../tests/CMakeLists.txt) | 16 和 256 附近的长度、默认校验和、改名及篡改指令、错误输入、预算和两级帮助 |
+| [`v3d.*`](../tests/v3d.cpp) | 原始代码和镜像执行、双发射、谓词、延迟槽、TMU、损坏镜像、偏移哨兵和 PC 23 改写实验 |
+| `ewokos.*` · `legacy.*` | 两版镜像的 `vec_add` 和 `vec_mul` 都覆盖 1、4、17、128、4097、16384 个元素。偏移测试另用 1027 个值和 0、4 字节偏移。 |
+
+[CLI 校验](../cli/v3d.cpp)除下列五种激活函数外，对所有输出逐字逐位比较。55 核版共校验 11 个入口，39 核版校验 2 个入口。镜像解析成功不能证明其他入口计算正确。
+
+- `scale_f32`、`gemv`、`gemm` 和 `argmax_f32_parts` 分别对应 `scale`、`gemv`、`gemm` 和 `argmax`。argmax 仅比较 1024 个分片的值与索引。GEMV 和 GEMM 的内积长度为 7，均带偏置。
+- `silu`、`silu_mul`、`sigmoid_mul`、`gelu` 和 `gelu_mul` 五种激活函数以 double 计算再转 FP32，绝对误差上限为 `1e-5`。在各 4097 个元素的测试中，实测最大绝对误差为 `1.90735e-6`。
+
+## 样本标识
+
+| 输入 | SHA-256 |
+| --- | --- |
+| [kernels.v3d](../examples/v3d/kernels.v3d) | `fe39a8d83c9af81efedf8ea607664246ef9e35a8d382c7c6570529cf5eb1f014` |
+| [lanes.bin](../examples/v3d/lanes.bin) | `60a64271b7fd3877ca4335bbb66e69d73aa5ae48728c64abe377e3e9d6ef819f` |
+
+样本重建命令见 [P1 指南](v3d-p1.zh-CN.md)。其中的 Mesa 反汇编比对及板端资料属于历史记录。

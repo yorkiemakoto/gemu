@@ -1,13 +1,13 @@
-# GPUEMU
+# GEMU
 
-[English](README.md) · 简体中文 · [文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.zh-CN.md)
+[English](README.md) · 简体中文 · [文档索引](docs/README.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [GitHub](https://github.com/yorkiemakoto/gemu)
 
-GPUEMU 在 CPU 上执行一维 SIMD16 计算程序。无需 GPU，就能用独立的 CPU 参考结果校验小型内核、检查 QPU 指令并复现访存错误。
+GEMU 在 CPU 上执行一维 SIMD16 计算程序。无需 GPU，就能用独立的 CPU 参考结果校验小型内核、检查 QPU 指令并复现访存错误。
 
 | 后端 | 输入 | 接口 |
 | --- | --- | --- |
-| [GPUEMU-V1（P0）](docs/isa.md) | 实验指令集，每条 64 位，以十六进制文本表示，支持 32 位无符号整数运算 | `gpuemu run` · [C11 ABI](include/gpuemu/gpuemu.h) |
-| [V3D 7.1（P1）](docs/v3d-p1.md) | 原生 QPU 整数和 FP32 指令子集，支持原始指令流及 kudacc 的 KFAT/KVD7 镜像 | `gpuemu v3d run` / `disasm` · [C++20 API](include/gpuemu/v3d.hpp) |
+| [GPUEMU-V1（P0）](docs/isa.zh-CN.md) | 实验指令集，每条 64 位，以十六进制文本表示，支持 32 位无符号整数运算 | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
+| [V3D 7.1（P1）](docs/v3d-p1.zh-CN.md) | 原生 QPU 整数和 FP32 指令子集，支持原始指令流及 kudacc 的 KFAT/KVD7 镜像 | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
 
 ## 构建与测试
 
@@ -19,13 +19,15 @@ cmake --build build-release
 ctest --test-dir build-release --output-on-failure
 ```
 
-构建产物为 `build-release/gpuemu` 和 `build-release/libgpuemu.a`。实测主机环境和可选的 EwokOS 测试见[验证记录](docs/validation.md)。
+构建产物为 `build-release/gemu` 和 `build-release/libgemu.a`。实测主机环境和可选的 EwokOS 测试见[验证记录](docs/validation.zh-CN.md)。
+
+原有 `gpuemu` 命令和库调用仍可使用。程序文件的 `GPUEMU-V1` 标识保持不变。新旧名称对照见[兼容性](docs/api.zh-CN.md#兼容性)。
 
 ## 分别运行两个后端
 
 ```sh
-./build-release/gpuemu run examples/reduce_sum
-./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
+./build-release/gemu run examples/reduce_sum
+./build-release/gemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
 ```
 
 ```text
@@ -38,16 +40,16 @@ PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.93
 ## 检查原生指令
 
 ```sh
-./build-release/gpuemu --help
-./build-release/gpuemu v3d --help
-./build-release/gpuemu v3d disasm examples/v3d/lanes.bin
-./build-release/gpuemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
+./build-release/gemu --help
+./build-release/gemu v3d --help
+./build-release/gemu v3d disasm examples/v3d/lanes.bin
+./build-release/gemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
 ```
 
 这段原始程序用 11 步写入通道号 `0x0` 到 `0xf`。`OK` 只表示执行成功。加上 `--trace` 可在标准错误流查看逐条指令。
 
 ## 适用范围
 
-两个后端都同步执行。P1 不支持屏障、原子操作和共享内存。GPUEMU 不模拟渲染、驱动、MMIO 或硬件时序，不能用步数预测 GPU 性能。现有验证仅覆盖主机上的结果，尚未进行真机差分。
+两个后端都同步执行。P1 不支持屏障、原子操作和共享内存。GEMU 不模拟渲染、驱动、MMIO 或硬件时序，不能用步数预测 GPU 性能。现有验证仅覆盖主机上的结果，尚未进行真机差分。
 
-[执行模型](docs/architecture.md) · [库调用示例](docs/api.md) · [跟踪与排错](docs/debugging.md)
+[执行模型](docs/architecture.zh-CN.md) · [库调用示例](docs/api.zh-CN.md) · [跟踪与排错](docs/debugging.zh-CN.md)

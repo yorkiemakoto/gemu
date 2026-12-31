@@ -1,10 +1,10 @@
-# Contributing to GPUEMU
+# Contributing to GEMU
 
 [简体中文](CONTRIBUTING.zh-CN.md) · [Build instructions](README.md) · [Documentation](docs/README.md)
 
 ## Reproduce a problem
 
-Include the host architecture, compiler, CMake configuration, exact command, expected output and actual exit status. For a QPU fault, include the entry, input digest, launch arguments, first failing PC and raw word. A [short trace](docs/en/debugging.md) or a minimal shareable program is usually enough.
+Include the host architecture, compiler, CMake configuration, exact command, expected output and actual exit status. For a QPU fault, include the entry, input digest, launch arguments, first failing PC and raw word. A [short trace](docs/debugging.md) or a minimal shareable program is usually enough.
 
 ## Make a focused change
 
@@ -12,6 +12,10 @@ Include the host architecture, compiler, CMake configuration, exact command, exp
 - Derive expected results independently. Keep reference calculations in the CLI or tests. Unsupported encodings should fail with a useful diagnostic.
 - For API changes, check the [C11](tests/c_smoke.c) and [C++20](examples/v3d/pair_add.cpp) clients. For CLI changes, update help, [help tests](tests/check_help.cmake) and both language versions of the affected guides.
 - Keep example sources and fixtures together. If a fixture changes, record its producer, regeneration steps and [digest](docs/validation.md). Use a build directory for generated files and keep external images outside the repository.
+
+## Documentation languages
+
+Write the full English page at `<name>.md` and its Simplified Chinese translation at `<name>.zh-CN.md` in the same directory. This applies to the README, this guide and every technical document. Link the two versions near the top of each page. Point local links to the reader's language, including translated heading anchors. Update both indexes, commands, expected output and support limits together.
 
 ## Verify
 

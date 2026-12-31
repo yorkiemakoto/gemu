@@ -1,34 +1,34 @@
-# 架构与执行流程
+# Execution model
 
-[文档索引](README.md) · [English](en/architecture.md) · [库接口](api.md)
+[Documentation](README.md) · [简体中文](architecture.zh-CN.md) · [Library API](api.md)
 
-两个后端都在 CPU 上按组号顺序执行。一个**向量（wave）**包含 16 条共享程序计数器（PC）的通道。一个向量执行一个指令字计**一步（step）**，双发射也只计一步。CLI 每轮（pass）派发一次，逐轮累加统计，并把剩余步数预算传到下一轮。
+Both backends execute on the CPU, one workgroup at a time. A **wave** is one vector of 16 lanes sharing a program counter (PC). A **step** counts one executed instruction word for one wave, including a dual-issue word. A **pass** is one CLI dispatch. The CLI sums counters across passes and carries the remaining step budget into the next dispatch.
 
 ```text
-V1 文本 ------> CLI 载入 -> gpuemu_dispatch -> V1 解码 -> 逐组解释
+V1 text ------> load -> gemu_dispatch -> v1::decode -> execute
 
 KFAT / KVD7 --> bind --+
-原始 QPU 字 -----------+-> Program -> run -> QPU 解码 -> 逐向量执行
+Raw QPU words ---------+-> Program -> run -> decode -> run_wave
 ```
 
-两种 ISA 的指令字都是 64 位，编码各自独立，只共用带范围检查的内存实现。CLI 显式选择后端，负责生成输入、多轮派发和独立校验。
+The two ISAs use 64-bit words and different encodings. Only the checked memory implementation is shared. The CLI chooses the backend explicitly and owns input generation, repeated dispatch and reference checks.
 
 ## GPUEMU-V1
 
-1. [CLI](../cli/main.cpp) 从首行读取输出形状与校验方式，生成 `A[i] = i + 1` 和 `B[i] = 2*i + 3`。槽 0、1 绑定输入，槽 2 绑定输出。
-2. [C ABI](../src/api.cpp) 复制派发参数。[解码器](../src/v1.cpp) 在首次写入前检查所有指令，包括不会执行的分支路径。
-3. [解释器](../src/interpreter.cpp) 每组启动一个向量，每条通道有 16 个清零的寄存器。末组仅启用有效线程，`MASK` 可以进一步关闭通道。按通道号升序写入，同一地址以最后一次活跃写入为准。
-4. `elements` 为每个输入返回一个结果。`groups` 为每组写出一个部分结果，CLI 将它作为下一轮的槽 0，重复执行同一份代码直到只剩一个值。CPU 参考计算不提供中间结果。
+1. [The loader](../cli/main.cpp) reads the output shape and reference operation from the first line. It generates `A[i] = i + 1` and `B[i] = 2*i + 3`. Slots 0 and 1 hold inputs. Slot 2 holds output.
+2. [gemu_dispatch](../src/gemu.cpp) forwards to the [C ABI implementation](../src/api.cpp), which copies the launch descriptor. [The decoder](../src/v1.cpp) validates every word, including unreachable branches, before any store.
+3. [The interpreter](../src/interpreter.cpp) creates one wave per group. Each lane starts with 16 zeroed registers. The final wave activates only valid threads. `MASK` can remove active lanes. Lanes write in ascending order, so the last active writer wins on an address collision.
+4. For `elements` the CLI downloads one output per input. For `groups`, each group writes a partial result. The CLI rebinds that output to slot 0 and runs the same words until one value remains. The CPU reference never supplies intermediate results.
 
-[reduce_sum](../examples/reduce_sum) 取 17 个线程时，首轮两组写出 136 和 17，末轮写出 153。三组各执行十条指令，包含 `END`。校验时逐项比较低 32 位，checksum 则是所有输出字的 64 位和。
+For [reduce_sum](../examples/reduce_sum) with 17 threads, the first two groups write 136 and 17. The next pass writes 153. Three groups execute ten instructions each, including `END`. The checksum sums output words in 64 bits. Verification compares each output modulo 2³².
 
 ## V3D 7.1
 
-1. [CLI](../cli/v3d.cpp) 读取原始 QPU 字或按名称精确选取镜像入口。[绑定器](../src/v3d/image.cpp) 校验容器、展开 uniform 并设置组数和组大小。反汇编路径只需 `extract` 和逐字解码，无需启动内核。
-2. [run](../src/v3d/execute.cpp) 检查派发形状，[预解码](../src/v3d/decode.cpp) 整个入口，再映射借用的缓冲区。每组按顺序执行 `local_size / 16` 个向量。每个向量重新初始化寄存器、谓词、uniform 游标和 TMU 队列。超出逻辑长度的线程由内核自行屏蔽。
-3. 两个 ALU 槽读取旧状态。取完信号输入后依次提交 ADD、MUL 和信号结果。相对分支有三条延迟槽，线程结束有两条。具体限制见[支持矩阵](v3d-p1.md)。
-4. 原始代码或手工绑定的程序运行后打印缓冲区与 `OK`。指定 `--check` 后 CLI 配置已知的参数布局，执行内核并比较全部输出。`chunk_sum` 的**一次调用**顺序处理至多 16 个输入。每组 128 个调用，默认三轮每轮只需一组，共执行 24 个向量。
+1. [The CLI](../cli/v3d.cpp) reads raw QPU words or selects an exact image entry. [The binder](../src/v3d/image.cpp) validates the container, expands uniforms and sets the group count and local size. Disassembly uses `extract` and decodes words individually without running them.
+2. [Run](../src/v3d/execute.cpp) checks the dispatch shape, [decodes](../src/v3d/decode.cpp) all selected words and maps borrowed buffers. Each group executes `local_size / 16` waves in order. Each wave resets registers, predicates, the uniform cursor and TMU queues. The program must guard threads beyond the logical input size.
+3. Both ALU slots read the old state. Signal inputs are fetched before the ADD and MUL slots commit, followed by signal writeback. Relative branches have three delay slots. Thread termination has two. See the [support matrix](v3d-p1.md) for restrictions.
+4. A raw or manually bound run prints mapped words and `OK`. With `--check` the CLI supplies a known argument layout, executes the kernel and compares all outputs. `chunk_sum` assigns up to 16 inputs to **one invocation**. With local size 128, all three default passes fit in one group each, giving 24 waves in total.
 
-## 错误边界
+## Fault boundary
 
-[AddressSpace](../src/memory.cpp) 检查字节范围、溢出与字对齐。V1 访存不能越过绑定槽地址所在的区间。QPU 指令自行提供 32 位 GPU 地址。两者遇错立即停止，已提交的写入保留。复现方法见[跟踪与排错](debugging.md)。
+[AddressSpace](../src/memory.cpp) checks byte ranges, overflow and word alignment. V1 accesses stay within the region containing the bound slot address. QPU memory instructions supply their own 32-bit GPU addresses. The engines stop at a fault and retain prior stores. See [tracing and errors](debugging.md) for reproductions.
