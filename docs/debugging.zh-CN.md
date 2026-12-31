@@ -2,7 +2,7 @@
 
 [文档索引](README.zh-CN.md) · [English](debugging.md) · [支持矩阵](v3d-p1.zh-CN.md)
 
-[Release 构建](../README.zh-CN.md)完成后在仓库根目录执行。CLI 向标准错误流报告错误，退出码为 1。`--trace` 用于 V3D 运行模式，V1 可根据错误中的轮次、组号、PC 和通道定位。
+[Release 构建](../README.zh-CN.md)完成后在仓库根目录执行。CLI 向标准错误流报告错误，退出码为 1，`diff` 发现差异时返回 2。`--trace` 支持 V3D 运行与捕获回放，V1 可根据错误中的轮次、组号、PC 和通道定位。
 
 ## 跟踪一次写入
 
@@ -57,3 +57,7 @@ gemu: group=0 wave=0 pc=2 word=0x3800318c3803f146: TMU lane=15 out of bounds add
 | `unsupported` 或 `missing thread end` | 核对 ISA 代际、PC、原始字和 THRSW 序列。`--single` 只用于单段原始程序。 |
 
 报告问题时，请提供完整命令、输入标识、首个故障 PC 和简短跟踪，详见[贡献指南](../CONTRIBUTING.zh-CN.md)。
+
+## 捕获记录
+
+`gemu diff FILE.gemutrace --trace` 打印重定位、重建的 CFG、每条指令和访存。发生差异时报告首次不一致的输出字及其最后一次 GEMU 写入。参见 [Pi 5 示例](v3d-p2.zh-CN.md)。

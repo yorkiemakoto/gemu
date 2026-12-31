@@ -9,7 +9,7 @@ function(check_help)
         list(APPEND required "--entry" "--check" "--arg" "--buffer" "--uniform"
              "--single" "--hex" "--trace")
     else()
-        list(APPEND required "gemu run" "gemu v3d --help")
+        list(APPEND required "gemu run" "gemu v3d --help" "gemu replay" "gemu diff" "--dump" "--trace")
     endif()
     foreach(term IN LISTS required)
         if(NOT out MATCHES "${term}")

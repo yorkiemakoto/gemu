@@ -1,4 +1,5 @@
 #include "decode.hpp"
+#include "image.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -88,7 +89,8 @@ struct Kernel {
             if (r.u16(pos) != 0xffff) uniform(r.u16(pos));
 
         if (b.bytes.size() < 684 || b.u32(0) != 0x33445047 || b.u32(4) != 6 ||
-            b.u32(8) || b.u32(12) || b.u32(584) || b.u32(644) || b.bytes[638] ||
+            b.u32(8) || b.u32(12) || b.u32(16) || b.u32(20) ||
+            b.u32(584) || b.u32(588) || b.u32(644) || b.bytes[638] ||
             b.u32(628) || b.u32(632) != r.u32(152) || b.bytes[637] > 1)
             reject("invalid GPD3 compute header");
         const uint64_t w = b.u32(608), u = b.u32(612);
@@ -155,6 +157,20 @@ Kernel select(View file, std::string_view entry) {
     return *selected;
 }
 
+void expand(Program &p, View b, std::span<const uint32_t> params,
+            std::span<const uint32_t> ssbo) {
+    const auto base = 684 + b.u32(608) * 4, n = b.u32(612);
+    for (unsigned j = 0; j < n; ++j) {
+        const auto type = b.u32(base + j * 4);
+        const auto value = b.u32(base + (n + j) * 4);
+        if (type == 0) p.uniforms.push_back(value);
+        else if (type == 1 && value < params.size()) p.uniforms.push_back(params[value]);
+        else if (type == 19 && value < ssbo.size()) p.uniforms.push_back(ssbo[value]);
+        else reject("unsupported QUNIFORM or invalid binding at index=" + std::to_string(j) +
+                    " type=" + std::to_string(type));
+    }
+}
+
 } // namespace
 
 std::vector<uint64_t> extract(std::span<const uint8_t> image, std::string_view entry) {
@@ -195,17 +211,22 @@ Program bind(std::span<const uint8_t> image, std::string_view entry,
         if (grid != 0xffff) params[grid] = axis ? 1 : p.groups;
         if (block != 0xffff) params[block] = axis ? 1 : p.local_size;
     }
-    const auto base = 684 + b.u32(608) * 4, n = b.u32(612);
-    for (unsigned j = 0; j < n; ++j) {
-        const auto type = b.u32(base + j * 4);
-        const auto value = b.u32(base + (n + j) * 4);
-        if (type == 0) p.uniforms.push_back(value);
-        else if (type == 1 && value < params.size()) p.uniforms.push_back(params[value]);
-        else if (type == 19 && value < ssbo.size()) p.uniforms.push_back(ssbo[value]);
-        else reject("unsupported QUNIFORM or invalid binding at index=" + std::to_string(j) +
-                    " type=" + std::to_string(type));
-    }
+    expand(p, b, params, ssbo);
     return p;
+}
+
+ComputeStage bind_cl(std::span<const uint8_t> image, std::string_view entry,
+                     std::span<const uint32_t> params, std::span<const uint32_t> ssbo,
+                     uint32_t groups, uint32_t local) {
+    const auto kernel = select({image}, entry);
+    const auto [r, b] = kernel;
+    if (r.u32(136) != local || r.u32(140) != 1 || r.u32(144) != 1 || r.u32(152) ||
+        r.u32(156) != params.size() || r.u16(166) != ssbo.size() ||
+        (b.bytes[636] != 1 && b.bytes[636] != 2 && b.bytes[636] != 4))
+        reject("G2D dispatch incompatible with compute stage");
+    Program p{kernel.code(), {}, groups, local, b.bytes[637] != 0};
+    expand(p, b, params, ssbo);
+    return {std::move(p), b.bytes[636] == 4};
 }
 
 } // namespace gpuemu::v3d

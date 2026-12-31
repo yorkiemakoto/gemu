@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [简体中文](v3d-p1.zh-CN.md) · [C++ API](api.md) · [Validation](validation.md)
 
-P1 interprets native VideoCore VII QPU compute instructions from raw code or a kudacc image entry. GPUEMU-V1 has a separate loader, decoder and execution path. The two backends share checked memory access. Hardware differential testing remains outstanding.
+P1 interprets native VideoCore VII QPU compute instructions from raw code or a kudacc image entry. GPUEMU-V1 has a separate loader, decoder and execution path. The two backends share checked memory access. See the [P2.2 record](v3d-p2.md) for a same-binary Pi 5 comparison of `pair_add`.
 
 ## Inputs and commands
 

@@ -8,6 +8,7 @@ GEMU 在 CPU 上执行一维 SIMD16 计算程序。无需 GPU，就能用独立�
 | --- | --- | --- |
 | [GPUEMU-V1（P0）](docs/isa.zh-CN.md) | 实验指令集，每条 64 位，以十六进制文本表示，支持 32 位无符号整数运算 | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
 | [V3D 7.1（P1）](docs/v3d-p1.zh-CN.md) | 原生 QPU 整数和 FP32 指令子集，支持原始指令流及 kudacc 的 KFAT/KVD7 镜像 | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
+| [V3D 7.1（P2.1 / P2.2）](docs/v3d-p2.zh-CN.md) | 有序 CSD 队列、BO 与 Fence、EwokOS 板端捕获 | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
 
 ## 构建与测试
 
@@ -50,6 +51,6 @@ PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.93
 
 ## 适用范围
 
-两个后端都同步执行。P1 不支持屏障、原子操作和共享内存。GEMU 不模拟渲染、驱动、MMIO 或硬件时序，不能用步数预测 GPU 性能。现有验证仅覆盖主机上的结果，尚未进行真机差分。
+P0 与 P1 同步执行。P2.1 可排队，由等待 Fence 的调用驱动执行。P1 不支持屏障、原子操作和共享内存。GEMU 不模拟渲染、驱动、MMIO 或硬件时序，不能用步数预测 GPU 性能。[Pi 5 实测](docs/v3d-p2.zh-CN.md)覆盖一份 `pair_add` 机器码的 1003 个输入及尾部保护区。
 
 [执行模型](docs/architecture.zh-CN.md) · [库调用示例](docs/api.zh-CN.md) · [跟踪与排错](docs/debugging.zh-CN.md)

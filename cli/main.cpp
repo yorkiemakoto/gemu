@@ -18,12 +18,16 @@ using Words = std::vector<uint32_t>;
 
 constexpr char usage[] =
     "usage: gemu run FILE [--size N] [--max-steps N]\n"
+    "       gemu replay FILE.gemutrace [--trace] [--dump NEW_FILE]\n"
+    "       gemu diff FILE.gemutrace [--trace] [--dump NEW_FILE]\n"
     "       gemu v3d run FILE [OPTIONS]\n"
     "       gemu v3d disasm FILE [--entry NAME | --hex]\n"
     "\n"
     "run       Execute a GPUEMU-V1 text program and check the result on the CPU.\n"
     "          --size N       1..4194304 elements (default 1003)\n"
     "          --max-steps N  Total SIMD instruction budget (default 10000000)\n"
+    "replay    Relocate and execute one recorded V3D dispatch. --dump writes output BOs.\n"
+    "diff      Compare captured outputs bitwise. --trace logs GEMU PCs and memory.\n"
     "v3d       Run or disassemble V3D 7.1 QPU code. See gemu v3d --help.";
 
 struct Example {
@@ -174,6 +178,7 @@ void verify(const std::string &check, const Words &a, const Words &b, const Word
 
 } // namespace
 
+int replay_main(int argc, char **argv, bool diff);
 int v3d_main(int argc, char **argv);
 
 int main(int argc, char **argv) {
@@ -184,6 +189,11 @@ int main(int argc, char **argv) {
         }
         if (argc >= 2 && std::string_view(argv[1]) == "v3d")
             return v3d_main(argc - 2, argv + 2);
+        if (argc >= 2) {
+            std::string_view command = argv[1];
+            if (command == "replay" || command == "diff")
+                return replay_main(argc - 2, argv + 2, command == "diff");
+        }
         const auto opts = parse_args(argc, argv);
         const auto example = load(opts.path);
         Words a(opts.size), b(opts.size);

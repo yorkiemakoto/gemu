@@ -8,10 +8,10 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | Build | Included inputs | With both EwokOS images |
 | --- | ---: | ---: |
-| Release | 96/96 | 132/132 |
-| Debug + ASan/UBSan | 96/96 | 132/132 |
+| Release | 102/102 | 138/138 |
+| Debug + ASan/UBSan | 102/102 | 138/138 |
 
-[CTest](../tests/CMakeLists.txt) started with 92 default tests. The CLI help and C++ example tests brought the count to 94. The GEMU rename adds two compatibility tests for a total of 96. The optional images add 23 and 13 tests respectively. These are host checks. Linux and same-binary GPU differential testing remain unverified. No performance conclusions follow from these counts.
+[CTest](../tests/CMakeLists.txt) adds six checks to the 96-test baseline. One (`cli.pi_reference`) requires Python 3.8+. The optional images add 23 and 13 tests respectively. The table counts host tests. The separate [Pi 5 record](v3d-p2.md) covers one native `pair_add` binary. Linux remains unverified. Test and step counts do not predict GPU performance.
 
 ## Reproduce
 
@@ -46,6 +46,7 @@ ctest --test-dir build-extra-san --output-on-failure
 
 | Tests | What they establish |
 | --- | --- |
+| [`abi.device`](../tests/device.c) · [`v3d.trace_format`](../tests/trace.cpp) · [`cli.pi_reference`](../examples/p2/verify.py) | BO lifetime, fences, permissions, format and relocation failures, reference and mismatch diagnostics |
 | [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | Shared C contexts, compatible C++ types, identical output and errors for both CLI names |
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C linkage, borrowed memory, region bounds, overflow, masks, control flow, partial progress and repeatability |
 | [`cli.*`](../tests/CMakeLists.txt) | V1 sizes around 16 and 256, default checksums, renamed code, changed opcode, malformed inputs, budgets and both help screens |
@@ -61,6 +62,7 @@ ctest --test-dir build-extra-san --output-on-failure
 
 | Input | SHA-256 |
 | --- | --- |
+| [pi.gemutrace](../examples/p2/pi.gemutrace) | `c023e4948da69a86a6c87e2aab5602d678bc6225c619cb83f9e6b55b9a4ec043` |
 | [kernels.v3d](../examples/v3d/kernels.v3d) | `fe39a8d83c9af81efedf8ea607664246ef9e35a8d382c7c6570529cf5eb1f014` |
 | [lanes.bin](../examples/v3d/lanes.bin) | `60a64271b7fd3877ca4335bbb66e69d73aa5ae48728c64abe377e3e9d6ef819f` |
 

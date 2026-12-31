@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [简体中文](debugging.zh-CN.md) · [Support matrix](v3d-p1.md)
 
-Run from the repository root after the [Release build](../README.md). CLI errors go to stderr and return exit code 1. `--trace` is a V3D run option. For V1, use the pass, group, PC and lane in the diagnostic.
+Run from the repository root after the [Release build](../README.md). CLI errors go to stderr and return exit code 1. A `diff` mismatch returns 2. V3D runs and capture replay support `--trace`. For V1, use the pass, group, PC and lane in the diagnostic.
 
 ## Follow a store
 
@@ -57,3 +57,7 @@ Run these separately. Each should exit 1.
 | `unsupported` or `missing thread end` | Check the ISA generation, PC, raw word and THRSW sequence. `--single` is for single-segment raw programs only. |
 
 For a report, include the exact command, input identity, first failing PC and a short trace. See [contributing](../CONTRIBUTING.md).
+
+## Captured dispatches
+
+`gemu diff FILE.gemutrace --trace` prints relocation, reconstructed CFG, instructions and memory events. A difference reports the first mismatched output word and its last GEMU writer. See the [Pi 5 example](v3d-p2.md).

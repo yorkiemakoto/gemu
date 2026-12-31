@@ -1,9 +1,7 @@
 #include <gpuemu/gpuemu.h>
 
-#include "error.hpp"
+#include "call.hpp"
 #include "interpreter.hpp"
-
-#include <new>
 
 struct gpuemu_context {
     gpuemu::AddressSpace memory;
@@ -12,25 +10,8 @@ struct gpuemu_context {
 namespace {
 
 constexpr gpuemu_device device{"GPUEMU-V1", GPUEMU_V1_WIDTH, 256ull << 20, 10'000'000};
-thread_local char last_error[256];
-
-template<class F>
-gpuemu_status call(F action) noexcept {
-    last_error[0] = '\0';
-    try {
-        action();
-        return GPUEMU_OK;
-    } catch (const gpuemu::Fault &f) {
-        std::snprintf(last_error, sizeof last_error, "%s", f.message);
-        return f.status;
-    } catch (const std::bad_alloc &) {
-        std::snprintf(last_error, sizeof last_error, "host allocation failed");
-        return GPUEMU_OUT_OF_MEMORY;
-    } catch (...) {
-        std::snprintf(last_error, sizeof last_error, "unexpected internal error");
-        return GPUEMU_INTERNAL_ERROR;
-    }
-}
+using gpuemu::call;
+using gpuemu::last_error;
 
 gpuemu::AddressSpace &space(gpuemu_context *ctx) {
     if (!ctx) gpuemu::fail(GPUEMU_INVALID_ARGUMENT, "null context");

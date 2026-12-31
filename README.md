@@ -8,6 +8,7 @@ GEMU runs one-dimensional SIMD16 compute programs on a CPU. Use it to test small
 | --- | --- | --- |
 | [GPUEMU-V1 (P0)](docs/isa.md) | Experimental 64-bit instructions in hex text, unsigned 32-bit arithmetic | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
 | [V3D 7.1 (P1)](docs/v3d-p1.md) | A subset of native QPU integer and FP32 instructions, raw or in kudacc KFAT/KVD7 images | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
+| [V3D 7.1 (P2.1 / P2.2)](docs/v3d-p2.md) | Ordered CSD queue, buffer objects, fences and EwokOS captures | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
 
 ## Build and test
 
@@ -50,6 +51,6 @@ The raw program writes lane IDs `0x0` through `0xf` in 11 steps. `OK` reports ex
 
 ## Scope
 
-Execution is synchronous. P1 lacks barriers, atomics and shared memory. GEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance. Validation covers host results only. Hardware equivalence remains unverified.
+P0 and P1 execute synchronously. A P2.1 fence wait drives queued work. P1 lacks barriers, atomics and shared memory. GEMU does not model rendering, drivers, MMIO or timing. Step counts cannot predict GPU performance. [Pi 5 validation](docs/v3d-p2.md) covers one `pair_add` binary with 1,003 inputs and tail guards.
 
 [Execution model](docs/architecture.md) · [Library examples](docs/api.md) · [Tracing and errors](docs/debugging.md)

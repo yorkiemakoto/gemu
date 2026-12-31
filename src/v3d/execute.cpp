@@ -1,6 +1,6 @@
 #include "decode.hpp"
 #include "../error.hpp"
-#include "../memory.hpp"
+#include "execute.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -22,6 +22,18 @@ struct Output {
 };
 
 struct Wave {
+    Observer observer{};
+    gemu_event event{};
+
+    void report(gemu_event_kind kind, uint32_t lane, uint32_t address, uint32_t value) {
+        if (!observer.emit) return;
+        event.kind = kind;
+        event.lane = lane;
+        event.address = address;
+        event.value = value;
+        observer.emit(observer.user, &event);
+    }
+
     RegisterFile rf{};
     uint32_t a = 0, b = 0;
     Vector rtop{};
@@ -168,8 +180,10 @@ void tmu(Wave &w, AddressSpace &memory, const Output &out, uint32_t config) {
             try {
                 if (store) memory.store(base, component, w.data[component][lane]);
                 else result[lane] = memory.load(base, component);
+                w.report(store ? GEMU_STORE : GEMU_LOAD, lane, base + 4 * component,
+                         store ? w.data[component][lane] : result[lane]);
             } catch (const Fault &f) {
-                reject("TMU lane=" + std::to_string(lane) + " " + f.message);
+                fail(f.status, "TMU lane=%u %s", lane, f.message);
             }
         }
         if (!store) w.reads.push_back(result);
@@ -217,6 +231,7 @@ void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i
     if (i.ldunifa) {
         if (w.unifa > UINT32_MAX) reject("UNIFA address overflow");
         scalar = memory.load(w.unifa, 0);
+        w.report(GEMU_LOAD, UINT32_MAX, uint32_t(w.unifa), scalar);
         w.unifa += 4;
     }
     commit(p, w, memory, i.add, add);
@@ -226,8 +241,12 @@ void issue(const Program &p, Wave &w, AddressSpace &memory, const Instruction &i
 }
 
 void run_wave(const Program &p, std::span<const Instruction> code, AddressSpace &memory,
-              uint32_t group, uint32_t first, uint64_t limit, Result &result, std::ostream *trace) {
+              uint32_t group, uint32_t first, uint64_t limit, Result &result,
+              Observer observer, std::ostream *trace) {
     Wave w;
+    w.observer = observer;
+    w.event.group = group;
+    w.event.wave = first / 16;
     // V3D 7.1 compute payload, one-dimensional workgroups.
     const auto shift = 32 - std::bit_width(std::max(64u, p.local_size) - 1);
     w.rf[3].fill(group);
@@ -238,12 +257,16 @@ void run_wave(const Program &p, std::span<const Instruction> code, AddressSpace 
     bool last_switch = false;
     unsigned switch_delay = 0;
     while (true) {
-        auto fault = [&](const std::string &reason) {
-            reject("group=" + std::to_string(group) + " wave=" + std::to_string(first / 16) +
-                   " " + location(pc, p.code[pc]) + ": " + reason);
+        auto fault = [&](const std::string &reason, gemu_status status = GEMU_INVALID_INSTRUCTION) {
+            const auto detail = "group=" + std::to_string(group) + " wave=" + std::to_string(first / 16) +
+                   " " + location(pc, p.code[pc]) + ": " + reason;
+            fail(status, "%s", detail.c_str());
         };
-        if (result.steps == limit) fault("step limit reached");
+        if (result.steps == limit) fault("step limit reached", GEMU_STEP_LIMIT);
         const auto &i = code[pc];
+        w.event.pc = uint32_t(pc);
+        w.event.instruction = p.code[pc];
+        w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, 0);
         if (trace)
             *trace << "group=" << group << " wave=" << first / 16 << " u=" << w.uniform
                    << " A=0x" << std::hex << w.a << std::dec << ' ' << location(pc, p.code[pc])
@@ -283,7 +306,7 @@ void run_wave(const Program &p, std::span<const Instruction> code, AddressSpace 
                 issue(p, w, memory, i);
             }
         } catch (const Fault &f) {
-            fault(f.message);
+            fault(f.message, f.status);
         } catch (const std::runtime_error &e) {
             fault(e.what());
         }
@@ -303,7 +326,8 @@ void run_wave(const Program &p, std::span<const Instruction> code, AddressSpace 
 
 } // namespace
 
-Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, std::ostream *trace) {
+void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &result,
+             Observer observer, std::ostream *trace) {
     if (p.code.empty() || p.code.size() > 65536 || !p.groups || p.groups > 65535 ||
         !p.local_size || p.local_size % 16 || p.local_size > 256 || !limit)
         reject("invalid V3D code length, dispatch shape or step budget");
@@ -311,6 +335,12 @@ Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, st
     code.reserve(p.code.size());
     for (auto word : p.code) code.push_back(decode(word, code.size()));
 
+    for (uint32_t g = 0; g < p.groups; ++g)
+        for (uint32_t first = 0; first < p.local_size; first += 16)
+            run_wave(p, code, memory, g, first, limit, result, observer, trace);
+}
+
+Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, std::ostream *trace) {
     AddressSpace memory(256ull << 20);
     for (auto buffer : buffers) {
         if (buffer.address % 4 || buffer.words.size() > ((1ull << 32) - buffer.address) / 4)
@@ -322,9 +352,11 @@ Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, st
         }
     }
     Result result;
-    for (uint32_t g = 0; g < p.groups; ++g)
-        for (uint32_t first = 0; first < p.local_size; first += 16)
-            run_wave(p, code, memory, g, first, limit, result, trace);
+    try {
+        execute(p, memory, limit, result, {}, trace);
+    } catch (const Fault &f) {
+        reject(f.message);
+    }
     return result;
 }
 

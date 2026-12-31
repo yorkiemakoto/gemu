@@ -8,10 +8,10 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | 构建 | 仓库样本 | 含两版镜像 |
 | --- | ---: | ---: |
-| Release | 96/96 | 132/132 |
-| Debug + ASan/UBSan | 96/96 | 132/132 |
+| Release | 102/102 | 138/138 |
+| Debug + ASan/UBSan | 102/102 | 138/138 |
 
-[CTest](../tests/CMakeLists.txt) 基线默认有 92 项测试。加入命令行帮助与 C++ 示例后为 94 项，改名为 GEMU 时又增加了两项兼容性测试，共 96 项。两版可选镜像分别增加 23 和 13 项。结果仅来自主机，尚未复验 Linux，也未做同一二进制的真机差分。测试数量和步数不能用于推断 GPU 性能。
+[CTest](../tests/CMakeLists.txt) 在原有 96 项上增加 6 项，其中 `cli.pi_reference` 需要 Python 3.8+，两版可选镜像分别增加 23 和 13 项。表中均为主机测试。单独的 [Pi 5 实测](v3d-p2.zh-CN.md)记录了一份原生 `pair_add` 机器码的逐位对拍。尚未复验 Linux，测试数量和步数不能用于推断 GPU 性能。
 
 ## 复现
 
@@ -46,6 +46,7 @@ ctest --test-dir build-extra-san --output-on-failure
 
 | 测试 | 验证内容 |
 | --- | --- |
+| [`abi.device`](../tests/device.c) · [`v3d.trace_format`](../tests/trace.cpp) · [`cli.pi_reference`](../examples/p2/verify.py) | BO 生命周期、Fence、权限、格式与重定位错误、独立参考与差异定位 |
 | [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | 新旧 C 接口共用上下文、C++ 类型兼容、两套命令的输出与错误一致 |
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C 链接、借用存储、区间边界、溢出、掩码、控制流、出错进度和重复执行 |
 | [`cli.*`](../tests/CMakeLists.txt) | 16 和 256 附近的长度、默认校验和、改名及篡改指令、错误输入、预算和两级帮助 |
@@ -61,6 +62,7 @@ ctest --test-dir build-extra-san --output-on-failure
 
 | 输入 | SHA-256 |
 | --- | --- |
+| [pi.gemutrace](../examples/p2/pi.gemutrace) | `c023e4948da69a86a6c87e2aab5602d678bc6225c619cb83f9e6b55b9a4ec043` |
 | [kernels.v3d](../examples/v3d/kernels.v3d) | `fe39a8d83c9af81efedf8ea607664246ef9e35a8d382c7c6570529cf5eb1f014` |
 | [lanes.bin](../examples/v3d/lanes.bin) | `60a64271b7fd3877ca4335bbb66e69d73aa5ae48728c64abe377e3e9d6ef819f` |
 

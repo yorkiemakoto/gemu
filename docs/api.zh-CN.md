@@ -25,7 +25,7 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 | C++20 | `<gemu/v3d.hpp>`、`gemu::v3d` | `<gpuemu/v3d.hpp>`、`gpuemu::v3d` |
 | CMake 选项 | `GEMU_SANITIZE`、`GEMU_EWOKOS_IMAGE`、`GEMU_EWOKOS_LEGACY_IMAGE` | 同后缀的 `GPUEMU_` 前缀选项 |
 
-只需链接一份静态库。两份库都导出新旧 C 函数，沿用相同的类型、上下文和线程局部错误状态。新 C++ 命名空间是原命名空间的别名。两个命令的帮助和错误信息均使用 `gemu`。程序文件头和设备名仍为 `GPUEMU-V1`。两种选项同时存在时，CMake 优先使用 `GEMU_*`，包括缓存中的值。
+只需链接一份静态库。两份库都导出新旧 C 函数，沿用相同的类型、上下文和线程局部错误状态。新 C++ 命名空间是原命名空间的别名。两个命令的帮助和错误信息均使用 `gemu`。V1 程序文件头和设备名仍为 `GPUEMU-V1`。两种选项同时存在时，CMake 优先使用 `GEMU_*`，包括缓存中的值。
 
 ## GPUEMU-V1 C ABI
 
@@ -56,3 +56,7 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 每个 `Buffer` 由非零且 4 字节对齐的 IOVA 和可写的 `std::span<uint32_t>` 组成。存储在 `run` 期间必须有效，范围在 32 位内且不能重叠，合计最多 256 MiB。从借用的数组读取全部输出。`Result::last_rf[寄存器][通道]` 仅保存最后一个向量的寄存器，`steps` 和 `waves` 则统计整个派发。
 
 镜像、解码和执行错误抛出 `std::runtime_error`，已完成的写入保留。详见[执行限制](v3d-p1.zh-CN.md)与[故障示例](debugging.zh-CN.md)。
+
+## V3D 设备与捕获
+
+[device.h](../include/gemu/device.h) 提供 C11 队列、BO 和 Fence 接口。[trace.hpp](../include/gemu/trace.hpp) 将记录解析为提交和独立的期望输出。生命周期、错误语义与示例见 [P2 指南](v3d-p2.zh-CN.md)。

@@ -2,7 +2,7 @@
 
 [文档索引](README.zh-CN.md) · [English](v3d-p1.md) · [C++ API](api.zh-CN.md) · [验证记录](validation.zh-CN.md)
 
-P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码，也可以选择 kudacc 镜像中的入口。GPUEMU-V1 保留自己的加载、解码和执行路径。两者仅共享有范围检查的地址空间。真机差分尚未完成。
+P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码，也可以选择 kudacc 镜像中的入口。GPUEMU-V1 保留自己的加载、解码和执行路径。两者仅共享有范围检查的地址空间。同一份 `pair_add` 机器码的真机差分见 [P2.2 记录](v3d-p2.zh-CN.md)。
 
 ## 输入与命令
 

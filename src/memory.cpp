@@ -43,7 +43,7 @@ gpuemu_addr AddressSpace::allocate(size_t bytes) {
     return base;
 }
 
-void AddressSpace::map(gpuemu_addr base, void *host, size_t bytes) {
+void AddressSpace::map(gpuemu_addr base, void *host, size_t bytes, unsigned access) {
     if (!base || !host || !bytes || bytes - 1 > UINT64_MAX - base)
         fail(GPUEMU_INVALID_ARGUMENT, "invalid mapping base=0x%" PRIx64 " bytes=%zu", base, bytes);
     check_size(bytes);
@@ -55,7 +55,7 @@ void AddressSpace::map(gpuemu_addr base, void *host, size_t bytes) {
         if (base - prev.first < prev.second.size)
             fail(GPUEMU_INVALID_ARGUMENT, "mapping overlaps preceding region");
     }
-    regions_.emplace_hint(next, base, Region{bytes, {}, static_cast<unsigned char *>(host)});
+    regions_.emplace_hint(next, base, Region{bytes, {}, static_cast<unsigned char *>(host), access});
     used_ += bytes;
 }
 
@@ -67,7 +67,7 @@ void AddressSpace::release(gpuemu_addr base) {
     regions_.erase(it);
 }
 
-unsigned char *AddressSpace::resolve(gpuemu_addr base, uint64_t offset, size_t bytes) {
+unsigned char *AddressSpace::resolve(gpuemu_addr base, uint64_t offset, size_t bytes, unsigned access) {
     if (!bytes)
         fail(GPUEMU_INVALID_ARGUMENT, "zero-length transfer");
     if (offset > UINT64_MAX - base || bytes - 1 > UINT64_MAX - (base + offset))
@@ -79,8 +79,12 @@ unsigned char *AddressSpace::resolve(gpuemu_addr base, uint64_t offset, size_t b
     if (it != regions_.begin()) {
         const auto &[start, region] = *--it;
         const auto pos = base + offset - start;
-        if (pos < region.size && bytes <= region.size - pos)
+        if (pos < region.size && bytes <= region.size - pos) {
+            if (!(region.access & access))
+                fail(GPUEMU_MEMORY_FAULT, "%s denied address=0x%" PRIx64,
+                     access == 1 ? "read" : "write", base + offset);
             return region.data + pos;
+        }
     }
     fail(GPUEMU_MEMORY_FAULT, "out of bounds address=0x%" PRIx64 " bytes=%zu base=0x%" PRIx64,
          base + offset, bytes, base);
@@ -89,29 +93,29 @@ unsigned char *AddressSpace::resolve(gpuemu_addr base, uint64_t offset, size_t b
 void AddressSpace::upload(gpuemu_addr dst, const void *src, size_t bytes) {
     if (!src)
         fail(GPUEMU_INVALID_ARGUMENT, "null upload source");
-    std::memmove(resolve(dst, 0, bytes), src, bytes);
+    std::memmove(resolve(dst, 0, bytes, 2), src, bytes);
 }
 
 void AddressSpace::download(void *dst, gpuemu_addr src, size_t bytes) {
     if (!dst)
         fail(GPUEMU_INVALID_ARGUMENT, "null download destination");
-    std::memmove(dst, resolve(src, 0, bytes), bytes);
+    std::memmove(dst, resolve(src, 0, bytes, 1), bytes);
 }
 
-unsigned char *AddressSpace::word(gpuemu_addr base, uint32_t index) {
+unsigned char *AddressSpace::word(gpuemu_addr base, uint32_t index, unsigned access) {
     if (base % 4)
         fail(GPUEMU_MEMORY_FAULT, "unaligned word base=0x%" PRIx64, base);
-    return resolve(base, uint64_t{index} * 4, 4);
+    return resolve(base, uint64_t{index} * 4, 4, access);
 }
 
 uint32_t AddressSpace::load(gpuemu_addr base, uint32_t index) {
     uint32_t value;
-    std::memcpy(&value, word(base, index), sizeof value);
+    std::memcpy(&value, word(base, index, 1), sizeof value);
     return value;
 }
 
 void AddressSpace::store(gpuemu_addr base, uint32_t index, uint32_t value) {
-    std::memcpy(word(base, index), &value, sizeof value);
+    std::memcpy(word(base, index, 2), &value, sizeof value);
 }
 
 } // namespace gpuemu

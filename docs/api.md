@@ -25,7 +25,7 @@ The [C11 client](../tests/c_smoke.c) exits silently with status 0 after checking
 | C++20 | `<gemu/v3d.hpp>`, `gemu::v3d` | `<gpuemu/v3d.hpp>`, `gpuemu::v3d` |
 | CMake options | `GEMU_SANITIZE`, `GEMU_EWOKOS_IMAGE`, `GEMU_EWOKOS_LEGACY_IMAGE` | Same suffixes with the `GPUEMU_` prefix |
 
-Link one archive. Both export both sets of C functions and share the original types, context and thread-local error state. The new C++ namespace aliases the original one. Both commands print `gemu` in help and diagnostics. The program header and device name stay `GPUEMU-V1`. When both option spellings are defined, CMake uses `GEMU_*`, including cached values.
+Link one archive. Both export both sets of C functions and share the original types, context and thread-local error state. The new C++ namespace aliases the original one. Both commands print `gemu` in help and diagnostics. The V1 program header and device name stay `GPUEMU-V1`. When both option spellings are defined, CMake uses `GEMU_*`, including cached values.
 
 ## GPUEMU-V1 C ABI
 
@@ -56,3 +56,7 @@ For raw code, fill `Program::code` and `uniforms` directly. Defaults are one gro
 Each `Buffer` pairs a nonzero 4-byte-aligned IOVA with a writable `std::span<uint32_t>`. Keep spans valid throughout `run`. Ranges must fit in 32 bits without overlap, up to 256 MiB in total. Read all outputs from the borrowed arrays. `Result::last_rf[register][lane]` snapshots only the last wave. `steps` and `waves` cover the whole dispatch.
 
 Image, decoding and execution faults throw `std::runtime_error`. Prior stores survive exceptions. See [limits](v3d-p1.md) and [fault examples](debugging.md).
+
+## V3D device and capture
+
+[device.h](../include/gemu/device.h) provides the C11 queue, BO and fence API. [trace.hpp](../include/gemu/trace.hpp) parses a dispatch separately from its expected outputs. The [P2 guide](v3d-p2.md) covers lifetime, errors and examples.
