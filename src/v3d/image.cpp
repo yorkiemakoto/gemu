@@ -1,0 +1,211 @@
+#include "decode.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <optional>
+#include <set>
+
+namespace gpuemu::v3d {
+namespace {
+
+// Lookups are relative to a bounded view of the current container, never a cast
+// to a host ABI struct. GPD3 has a 684-byte header, so code can be unaligned.
+struct View {
+    std::span<const uint8_t> bytes;
+
+    View slice(size_t start, size_t length) const {
+        if (start > bytes.size() || length > bytes.size() - start)
+            reject("truncated or out-of-range image section");
+        return {bytes.subspan(start, length)};
+    }
+    uint32_t u16(size_t pos) const {
+        auto b = slice(pos, 2).bytes;
+        return uint32_t(b[0]) | uint32_t(b[1]) << 8;
+    }
+    uint32_t u32(size_t pos) const { return u16(pos) | u16(pos + 2) << 16; }
+};
+
+View payload(View file) {
+    if (file.u32(0) != 0x5441464b) return file; // KFAT
+    if (file.u16(4) != 1 || file.u32(8) != file.bytes.size()) reject("invalid KFAT header");
+    const auto n = file.u16(6);
+    size_t end = 12 + n * 24;
+    std::optional<View> target;
+    for (size_t i = 0; i < n; ++i) {
+        auto e = file.slice(12 + i * 24, 24);
+        const auto offset = e.u32(8), size = e.u32(12);
+        if (offset < end || offset % 8 || !size || e.u32(16) || e.u32(20))
+            reject("invalid KFAT offset, flags or length");
+        const auto sub = file.slice(offset, size);
+        if (e.u32(0) == 71) {
+            if (e.u32(4) != 4 || target) reject("wrong kind or duplicate V3D entry in KFAT");
+            target = sub;
+        }
+        end = size_t(offset) + size;
+    }
+    if (!target) reject("KFAT has no arch=71 entry");
+    return *target;
+}
+
+struct Kernel {
+    View record, blob;
+
+    size_t scalars() const { return record.bytes.size() - 130; }
+
+    void validate() const {
+        const auto &r = record;
+        const auto &b = blob;
+        const auto params = r.u16(160), pointers = r.u16(166), count = r.u16(168);
+        const auto words = r.u32(156);
+        if (!params || params > 32 || pointers > scalars() - 446 || count > params ||
+            words > 64 || r.u32(148) || r.u16(172) > 1 || r.u16(176) > 1)
+            reject("invalid parameter, shared memory or uniform metadata");
+        uint32_t prev = 0;
+        for (unsigned i = 0; i < params; ++i) {
+            const unsigned pos = 190 + 8 * i;
+            const auto off = r.u16(pos + 2), width = r.u16(pos + 4);
+            if (r.u16(pos) != i || (width != 4 && width != 8) || off < prev ||
+                off % width || off + width > r.u16(164) || r.u16(pos + 6) > 1)
+                reject("invalid kernel parameter layout");
+            prev = off + width;
+        }
+        std::set<uint32_t> seen, used;
+        auto argument = [&](uint32_t ordinal, uint32_t width) {
+            if (ordinal >= params || r.u16(194 + 8 * ordinal) != width || !seen.insert(ordinal).second)
+                reject("bad pointer or scalar ordinal");
+        };
+        auto uniform = [&](uint32_t index) {
+            if (index >= words || !used.insert(index).second) reject("bad uniform index");
+        };
+        for (unsigned j = 0; j < pointers; ++j) argument(r.bytes[446 + j], 8);
+        for (unsigned j = 0; j < count; ++j) {
+            const auto pos = scalars() + j * 4;
+            argument(r.u16(pos), 4);
+            uniform(r.u16(pos + 2));
+        }
+        if (r.u16(172)) uniform(r.u16(170));
+        for (unsigned pos = 178; pos <= 188; pos += 2)
+            if (r.u16(pos) != 0xffff) uniform(r.u16(pos));
+
+        if (b.bytes.size() < 684 || b.u32(0) != 0x33445047 || b.u32(4) != 6 ||
+            b.u32(8) || b.u32(12) || b.u32(584) || b.u32(644) || b.bytes[638] ||
+            b.u32(628) || b.u32(632) != r.u32(152) || b.bytes[637] > 1)
+            reject("invalid GPD3 compute header");
+        const uint64_t w = b.u32(608), u = b.u32(612);
+        if (!w || w % 2 || w > 131072 || u > 16384 ||
+            b.u32(24) != 4 * (w + 2 * u) || b.bytes.size() - 684 != b.u32(24))
+            reject("invalid GPD3 code or uniform size");
+        unsigned local = 1;
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            auto dim = r.u32(136 + axis * 4);
+            if (!dim || dim > 256 / local || b.u32(616 + axis * 4) != dim)
+                reject("invalid workgroup dimensions");
+            local *= dim;
+        }
+    }
+
+    std::vector<uint64_t> code() const {
+        std::vector<uint64_t> result(blob.u32(608) / 2);
+        std::memcpy(result.data(), blob.bytes.data() + 684, result.size() * 8);
+        return result;
+    }
+};
+
+std::optional<Kernel> scan(View data, std::string_view entry, size_t stride) {
+    const auto n = data.u32(16);
+    size_t end = 32 + stride * n;
+    std::set<std::string_view> names;
+    std::optional<Kernel> selected;
+    for (size_t i = 0; i < n; ++i) {
+        View r = data.slice(32 + stride * i, stride);
+        if (r.bytes[127] || !r.bytes[0]) reject("invalid kernel name");
+        std::string_view name(reinterpret_cast<const char *>(r.bytes.data()));
+        if (!names.insert(name).second) reject("duplicate kernel name");
+        const size_t offset = r.u32(128), length = r.u32(132);
+        if (offset != ((end + 7) & ~size_t{7})) reject("incorrect or overlapping blob offset");
+        Kernel kernel{r, data.slice(offset, length)};
+        kernel.validate();
+        if (name == entry) selected = kernel;
+        end = offset + length;
+    }
+    if (end != data.bytes.size()) reject("unexpected trailing image data");
+    return selected;
+}
+
+Kernel select(View file, std::string_view entry) {
+    const auto data = payload(file);
+    if (data.u32(0) != 0x3744564b || data.u32(4) != 1 || data.u32(8) != 32 ||
+        data.u32(12) != data.bytes.size() || !data.u32(16) || data.u32(16) > 128)
+        reject("invalid KVD7 v1 header");
+    // The SSBO table grew from 4 to 8 bytes without a version bump.
+    unsigned valid = 0;
+    std::optional<Kernel> selected;
+    std::string errors;
+    for (size_t stride : {584u, 580u}) {
+        try {
+            selected = scan(data, entry, stride);
+            ++valid;
+        } catch (const std::runtime_error &e) {
+            errors += " [" + std::to_string(stride) + "] " + e.what();
+        }
+    }
+    if (!valid) reject("invalid KVD7 records:" + errors);
+    if (valid > 1) reject("ambiguous KVD7 record layout");
+    if (!selected) reject("kernel not found: " + std::string(entry));
+    return *selected;
+}
+
+} // namespace
+
+std::vector<uint64_t> extract(std::span<const uint8_t> image, std::string_view entry) {
+    return select({image}, entry).code();
+}
+
+Program bind(std::span<const uint8_t> image, std::string_view entry,
+             std::span<const uint32_t> args, uint32_t invocations) {
+    const auto kernel = select({image}, entry);
+    const auto [r, b] = kernel;
+    if (args.size() != r.u16(160) || !invocations) reject("argument count or invocation count mismatch");
+    if (r.u32(140) != 1 || r.u32(144) != 1 || r.u16(174) || r.u32(152))
+        reject("only 1D kernels without row reshaping or spills are supported");
+
+    Program p;
+    p.code = kernel.code();
+    p.local_size = r.u32(136);
+    p.groups = 1 + (invocations - 1) / p.local_size;
+    if (r.u16(176)) p.groups = std::min(p.groups, 24u);
+    p.single_segment = b.bytes[637] != 0;
+
+    std::vector<uint32_t> params(r.u32(156));
+    uint32_t null_mask = 0;
+    std::vector<uint32_t> ssbo;
+    for (unsigned j = 0; j < r.u16(166); ++j) {
+        const auto addr = args[r.bytes[446 + j]];
+        if ((!addr && !r.u16(172)) || addr % 4) reject("null or unaligned SSBO argument");
+        if (!addr) null_mask |= 1u << j;
+        ssbo.push_back(addr);
+    }
+    if (r.u16(172)) params[r.u16(170)] = null_mask;
+    for (unsigned j = 0; j < r.u16(168); ++j) {
+        const auto pos = kernel.scalars() + j * 4;
+        params[r.u16(pos + 2)] = args[r.u16(pos)];
+    }
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        const auto grid = r.u16(178 + axis * 2), block = r.u16(184 + axis * 2);
+        if (grid != 0xffff) params[grid] = axis ? 1 : p.groups;
+        if (block != 0xffff) params[block] = axis ? 1 : p.local_size;
+    }
+    const auto base = 684 + b.u32(608) * 4, n = b.u32(612);
+    for (unsigned j = 0; j < n; ++j) {
+        const auto type = b.u32(base + j * 4);
+        const auto value = b.u32(base + (n + j) * 4);
+        if (type == 0) p.uniforms.push_back(value);
+        else if (type == 1 && value < params.size()) p.uniforms.push_back(params[value]);
+        else if (type == 19 && value < ssbo.size()) p.uniforms.push_back(ssbo[value]);
+        else reject("unsupported QUNIFORM or invalid binding at index=" + std::to_string(j) +
+                    " type=" + std::to_string(type));
+    }
+    return p;
+}
+
+} // namespace gpuemu::v3d
