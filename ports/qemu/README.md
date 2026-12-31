@@ -6,6 +6,16 @@ The optional [SysBus device](gemu-v3d.c) runs the GEMU library inside `qemu-syst
 
 With the device present, functional stepping remains the default. Add `-global gemu-v3d.timing=on` for the [P4 model, virtual clock checks and EwokOS comparisons](timing.md). The scripts now default to `build-p4-qemu` so the new trace patch and logs stay separate from P3 builds. Existing v5 images can be used unchanged.
 
+## Choose the test level
+
+| Goal | Required inputs | Evidence |
+| --- | --- | --- |
+| [Exercise MMIO without QEMU](../../docs/v3d-p3.md) | Default GEMU build | DMA, page faults and IRQ callbacks |
+| [Test the virtual board](#build-and-run-qtest-from-the-repository-root) | Patched QEMU 11.1.4 | Device tree, GIC lines and virtual deadlines without a guest OS |
+| [Check guest completion](#rebuild-and-run-the-guest) | QEMU and v5 disks | Guest readback, interrupt acknowledgement and waiter release |
+
+Read the [known cold-boot failures](timing.md#fixed-cold-boots-and-wake-evidence) before evaluating a guest run. Correct stores alone do not prove that the guest awakened.
+
 ## Build and run QTest from the repository root
 
 Tested on Darwin arm64 with Apple Clang 21, CMake 4.5.1, Ninja 1.13.2, Python 3.9.6, Meson 1.11.1 from the QEMU archive, GLib 2.90.2, pixman 0.46.4 and dtc 1.8.1. Provide pkg-config, zlib, libfdt headers and library, `fdtget`, Python venv, pip, setuptools, wheel, Bash, curl, shasum, tar with xz support and patch. Set `DTC_PREFIX` for a nonstandard libfdt prefix. Use a build path without spaces. Linux has not been tested.
@@ -15,9 +25,11 @@ Tested on Darwin arm64 with Apple Clang 21, CMake 4.5.1, Ninja 1.13.2, Python 3.
 Q=build-p4-qemu
 "$Q/obj/qemu-system-aarch64" --version
 ctest --test-dir "$Q/gemu" --output-on-failure
-python3 -B ports/qemu/qtest.py "$Q/obj/qemu-system-aarch64"
+python3 -B ports/qemu/qtest.py "$Q/obj/qemu-system-aarch64" --logs "$Q/logs"
 python3 -B ports/qemu/qtest_timing.py --build "$Q"
 ```
+
+Both scripts should exit 0. Look for `bitwise=1003 guards=21` and `lanes=114 cycles, stores=16 before IRQ, no early DONE`. If a Unix socket path is too long, use a shorter build path and pass it consistently through `--logs` and `--build`. Run Python without `-O` so assertions stay enabled.
 
 [build.sh](build.sh) verifies `qemu-11.1.4.tar.xz` against SHA-256 `2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458` from the matching Homebrew formula. It tries download.qemu.org and then the MacPorts distfiles mirror. For an offline archive, put the file in the build directory first. On older Python without tomli, pip installs tomli 2.2.1 under that directory. The script builds a PIC Release library, generates private pkg-config metadata, patches a fresh export, copies the device source and builds the AArch64 system binary with TCG. It performs no system installation. Use a fresh directory argument when changing the patch. `JOBS` defaults to 8.
 
@@ -66,15 +78,22 @@ CONTROL="$G/control"
 NATIVE="$G/native-v5"
 MASKED="$G/masked-v5"
 SECOND="$G/second-v5"
-python3 -B ports/qemu/accept.py "$NATIVE" --test all
-python3 -B ports/qemu/accept.py "$NATIVE" --test pair
-python3 -B ports/qemu/accept.py "$NATIVE" --test kuda
-python3 -B ports/qemu/accept.py "$NATIVE" --test bounds
-python3 -B ports/qemu/accept.py "$MASKED" --test masked
-python3 -B ports/qemu/accept.py "$MASKED" --test kuda-masked
-python3 -B ports/qemu/accept.py "$SECOND" --test kuda-second
-python3 -B ports/qemu/accept.py "$GUI" --test smoke
-python3 -B ports/qemu/accept.py "$CONTROL" --test cpu
+```
+
+### Run acceptance checks
+
+Run each command independently. The `all` profile combines two applications. The other profiles include separate negative controls. Successful checks end with `PASS unchanged kernel and disk`. Retain each failed run directory for diagnosis.
+
+```sh
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test all
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test pair
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test kuda
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test bounds
+python3 -B ports/qemu/accept.py "$MASKED" --build "$Q" --test masked
+python3 -B ports/qemu/accept.py "$MASKED" --build "$Q" --test kuda-masked
+python3 -B ports/qemu/accept.py "$SECOND" --build "$Q" --test kuda-second
+python3 -B ports/qemu/accept.py "$GUI" --build "$Q" --test smoke
+python3 -B ports/qemu/accept.py "$CONTROL" --build "$Q" --test cpu
 ```
 
 All three tested images used kernel SHA-256 `0089a822c452cba4db1ee54e61be1f625917bbeb9c73603d9cf7ee7472f224b8`. The table lists the original root disks. The ext3 UUID and timestamps change whole-disk hashes on rebuild.
@@ -86,6 +105,8 @@ All three tested images used kernel SHA-256 `0089a822c452cba4db1ee54e61be1f62591
 | `second-v5` | `f12d0c3486502668b85a678c4ec1c219018498a2b8eee20341e4b32bf0af042d` | Mask DONE on the second job only |
 
 [accept.py](accept.py) checks image hashes before and after the run and records separate [boot](boot.py) directories under `$Q/logs`. The `all` profile runs `p35pair` followed by `p35kuda` in a single boot, repeating with the device off and with the option omitted. The separate `kuda` test also forces CPU with the device present. Each uses a private snapshot, no networking, two vCPUs, 2 GiB RAM and a bounded serial session. Inspect `command.txt`, `SHA256SUMS`, `serial.log`, `qemu.log` and `trace.log`. The latter includes guest data. Keep it private. For an interactive session, log in as `guest`, then run `p35pair`, `cat /dev/log` and `devcmd /dev/g2d stat`. Terminate only that QEMU process when done.
+
+### Start an interactive guest
 
 ```sh
 TMPDIR="$PWD/$Q/tmp" "$Q/obj/qemu-system-aarch64" -L "$Q/qemu-11.1.4/pc-bios" \
@@ -101,10 +122,10 @@ TMPDIR="$PWD/$Q/tmp" "$Q/obj/qemu-system-aarch64" -L "$Q/qemu-11.1.4/pc-bios" \
 A single launch records evidence. [verify.py](verify.py) checks it and [reject.py](reject.py) tests damaged copies with stale ISR tickets and sequences, absent wake or IAR, missing DMA, CPU fallback and inserted latch, busy or CURRENT_CFG reads.
 
 ```sh
-RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --mode on)
+RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --build "$Q" --mode on)
 python3 -B ports/qemu/verify.py "$RUN"
 python3 -B ports/qemu/reject.py "$RUN"
-RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --test kuda)
+RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --build "$Q" --test kuda)
 python3 -B ports/qemu/reject.py "$RUN" --test kuda
 ```
 

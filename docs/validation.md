@@ -2,6 +2,8 @@
 
 [Documentation](README.md) · [简体中文](validation.zh-CN.md) · [V3D support](v3d-p1.md)
 
+Start with the [default build](../README.md#quickstart). For a focused run, choose a [test filter](../AGENTS.md#build-and-select-tests). The results below separate host regression tests, recorded Pi 5 comparisons and guest interrupt delivery.
+
 ## Host results
 
 The optional [QEMU and EwokOS runs](../ports/qemu/README.md) record QTest, guest DMA, GIC acknowledgements and CPU fallback controls separately from the CTest counts below.
@@ -15,11 +17,29 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 [CTest](../tests/CMakeLists.txt) includes seven [P3 checks](v3d-p3.md) and five [P4 checks](v3d-p4.md) in the default build. The optional images add 26 and 13 tests respectively. Counts include Python 3.8+ tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
 
-The [P2.4 build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
+The [KUDA build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
 
 The sixth, [P2.5 batch test](../tests/batch.py), restores two recorded Pi runs, executes both on GEMU, replays all dispatches and exercises negative cases. See [build, collection, archive digests and timing](v3d-p25.md). All six clean host configurations passed. No test in CTest initiates an SSH session.
 
+## Guest IRQ results
+
+The [QTest checks](../ports/qemu/README.md) exercise the device and GIC without a guest interrupt handler. Strict EwokOS acceptance also requires an intact readback, a matching ISR ticket and a blocked waiter released for every job. The recorded cold boots include failures even when all output words match.
+
+| Recorded series | Strict passes | Did not pass |
+| --- | ---: | --- |
+| [Native v5](../ports/qemu/timing.md#fixed-cold-boots-and-wake-evidence) including the earlier control | 21/25 | 4/25 lacked evidence of a blocked release. Timed runs passed 2/5 normally and 4/5 with deferred stdout |
+| [Instrumented wake-v5](../ports/qemu/timing.md#optional-wake-v5-lock-trace) | 8/10 | 2/10 failed. One wake arrived before blocking, one shell timed out before submission. Timed runs passed 3/5 |
+
+The lock trace explains one instrumented run only. The four original failures remain unresolved. Separate earlier captures with mixed serial lines or missing block evidence also remain rejected. A successful diagnostic replay does not change a strict verdict.
+
 ## Reproduce
+
+Use the [KUDA batch setup](v3d-p25.md#reproduce-with-local-images) for the rightmost column. A smaller count can mean Python or optional inputs were unavailable at configure time. Inspect the registered tests before comparing counts. Without Python the default build registers 121 tests.
+
+```sh
+ctest --test-dir build-release -N
+ctest --test-dir build-release --output-on-failure
+```
 
 For Release, follow the [quickstart](../README.md). For sanitizers, use Clang or GCC with the corresponding runtimes in a separate build directory.
 
@@ -28,6 +48,8 @@ cmake -S . -B build-sanitize -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGEMU_SANITIZE=O
 cmake --build build-sanitize
 ctest --test-dir build-sanitize --output-on-failure
 ```
+
+### External images
 
 The optional images are external inputs. Set `OPS55` and `OPS39` to absolute paths for the matching `ops.v3d` files before running the following commands. Either CMake file option may be used alone. A fresh build directory avoids cached paths.
 

@@ -2,17 +2,17 @@
 
 [文档索引](README.zh-CN.md) · [English](v3d-p3.md) · [C ABI](api.zh-CN.md) · [验证](validation.zh-CN.md)
 
-P3.1 增加[总线和寄存器接口](../include/gemu/mmio.h)。P3.2 遍历[客体页表](../src/v3d/mmu.cpp)。P3.3 通过[已有 QPU 调度器](../src/v3d/execute.cpp)每次执行一个[计算任务](../src/v3d/mmio.cpp)。库本身不依赖 QEMU。
+通过 [C11 总线接口](../include/gemu/mmio.h)提供 RAM、DMA 和中断回调，每次运行一个[计算作业](../src/v3d/mmio.cpp)。[MMU](../src/v3d/mmu.cpp) 遍历调用方提供的页表，[QPU 调度器](../src/v3d/execute.cpp)在多次调用间继续执行。无需安装 QEMU。
 
 ## 在仓库根目录运行
 
+使用[默认 Release 构建](../README.zh-CN.md#快速开始)。最后一条命令故意撤销页面访问权限，两次故障均应被正确处理并通过测试。
+
 ```sh
-cmake -S . -B build-p3-default-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-p3-default-release
-ctest --test-dir build-p3-default-release -R mmio --output-on-failure
-./build-p3-default-release/tests/mmio_c11 examples/v3d/lanes.bin
-./build-p3-default-release/tests/mmio_unit pair_add examples/p2/pi.gemutrace
-./build-p3-default-release/tests/mmio_unit pages examples/p2/pi.gemutrace
+ctest --test-dir build-release -R mmio --output-on-failure
+./build-release/tests/mmio_c11 examples/v3d/lanes.bin
+./build-release/tests/mmio_unit pair_add examples/p2/pi.gemutrace
+./build-release/tests/mmio_unit pages examples/p2/pi.gemutrace
 ```
 
 ```text
@@ -60,6 +60,10 @@ PASS contained group=4 wave=0 pc=25 word=0x3808318c3803f00c: TMU lane=0 read-onl
 2. 依次写入页表和非法页 PFN、CTL `060d0c01`、MMUC 1 和 3，最后读改写置 CTL 位 2。启用 MMUC 时模型缓存有效转换。刷新与 TLB 清除都会使缓存失效。空闲时重映射后应失效。要求启用转换、无效页检查及无效页和写故障中止。页表或数据总线失败会停止任务并报告主机错误。只有使能 INT 的已建模 MMU 故障会锁存 HUB 状态。
 3. [刷新](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L1930-L1979)展开的 uniform、标量暂存和 SSBO 范围，清除残留 DONE 并解除 CORE0 对应屏蔽。[依次写 CFG1–7，最后单写 CFG0](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L1983-L2036)。CFG0–2 的 [31:16] 为 XYZ 组数，偏移为零。CFG3 存放组大小 [7:0]（0 表示 256）、每超级组一组 [11:8]、批次数减一 [19:12]、零或准确的末超级组编号 [25:20]。该版本驱动[默认选择后者](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L1556-L1566)，8 组各 128 项得到 `00707180`。修订 10 的 CFG4 直接写 **64 批**。CFG5 为 8 字节对齐代码 VA 加 NaN 传播、单段、线程位 2/1/0。CFG6 为字对齐的 uniform VA，CFG7 为零。
 4. 每次接受 CFG0 都产生独立提交。后续暂存 CFG1–7 不改变快照。忙时拒绝 CFG0 和 MMU 重配。代码与 uniform 没有长度寄存器，按需获取，限制为 65536 个指令位置、16384 个 uniform 字和一千万步。步进之间保留波状态。成功 DMA 写入先于 DONE。故障丢弃待提交写包并保留已写数据。[确认 DONE、屏蔽并清理输出](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L2159-L2199)。真实硬件在通知后仍可能需要排空写入，GEMU 保证先写回再发 IRQ。
+
+### 作业没有进展时
+
+先检查提交令牌和设备状态。读取寄存器不会推进任务。已完成却未收到中断时，分别检查原始 DONE 和屏蔽位。若出现 HUB 故障，核对出错的 VA、页表项和写权限，重试前分别清除两处故障锁存。
 
 ## SysBus 接入点
 

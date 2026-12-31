@@ -2,13 +2,24 @@
 
 [文档索引](README.zh-CN.md) · [当前支持矩阵](v3d-p1.zh-CN.md) · [主机验证](validation.zh-CN.md) · [English](v3d.md)
 
-此文记录 P0 的只读调研与当时的接入计划。P1 已在独立后端接入 KFAT、KVD7 和部分真实 QPU 代码，实际支持范围和验证命令见 [V3D 7.1 功能后端](v3d-p1.zh-CN.md)。GPUEMU-V1 与 V3D 的指令恰好都是 64 位，编码和执行状态不同。
+这份格式说明可用于检查 kudacc 文件和定位加载错误。下文记录的是所查阅版本的编译器和驱动。GEMU 实际支持的字段和指令见[执行范围](v3d-p1.zh-CN.md#执行范围)。例如，驱动能描述寄存器溢出暂存区和打包工作组，解释器会拒绝这两种情况。文末保留[最初的比较计划](#p0-提出的接入与真机差分验收路线)。
+
+## 检查随附镜像
+
+按[快速开始](../README.zh-CN.md)完成构建后，在仓库根目录读取容器标识，再反汇编指定入口。
+
+```sh
+od -An -tx1 -N 8 examples/v3d/kernels.v3d
+./build-release/gemu v3d disasm examples/v3d/kernels.v3d --entry pair_add
+```
+
+预期前八字节为 `4b 56 44 37 01 00 00 00`（KVD7 v1），共有 33 条指令，PC 从 0 到 32。遇到 KFAT 文件先定位架构 71 的载荷。如果文件头正确而记录表校验失败，先检查下文两种记录大小，再查 QPU 指令。
 
 ## 证据范围
 
 [Mesa V3D 文档](https://docs.mesa3d.org/drivers/v3d.html) 将 Raspberry Pi 5 对应到 V3D 7.1，[Linux V3D 文档](https://docs.kernel.org/gpu/v3d.html) 说明 CSD 的计算派发职责。下面的位域依据公开实现和本机源码，不能视为完整硬件规格。EwokOS 的 [kudacc 说明](https://github.com/MisaZhu/ewokos/blob/master/docs/wiki/31-kudacc.zh.md) 给出了编译流程，但 SSBO 上限存在版本差异。
 
-相邻的 `ewokos` 工作区（`b547b131e`）未展开硬件子模块，`ewokos.projects`（`128b3330`）的 kudacc 只有 nv/qc。另一个本机 EwokOS 工作树有下列配套版本，以下链接均指向对应源码快照。
+早期调研中，`ewokos` 的 `b547b131e` 未展开硬件子模块，`ewokos.projects` 的 `128b3330` 仅有 nv/qc 两种 kudacc 后端。下表列出本页采用的配套源码快照。
 
 | 项目 | 本机核对版本 | 关键入口 |
 | --- | --- | --- |
@@ -41,7 +52,7 @@
 
 参数数目 1…32。编译器的 param_base 为 0x160，4 字节标量和 8 字节指针按自身大小对齐。参数必须落在 param_total 内。反射出的标量、可选空指针掩码和网格维度均要满足 uniform_dwords 的边界，该派发窗口上限为 64 dword。当前编译子集最多 8 个 SSBO，三维 local_size 各自非零且乘积最多 256，拒绝共享内存和 shuffle。spill_size 表示每线程溢出暂存区的字节数。
 
-**同版本有两种布局。** [硬件仓库提交 5065e8e7](https://github.com/MisaZhu/ewokos.hardwares/commit/5065e8e7a8149fc9dd95bae369a67377e6fa01dc) 把 SSBO 上限从 4 改到 8，版本号仍是 1。旧版 scalars 从 450 开始，记录长 580。部分说明文字仍写 4。后续加载器应固定生成端版本，或对两种候选分别严格验证全部表项和载荷。只有一个候选成立才自动选取，歧义时明确失败。单核文件首个 blob 的对齐可能掩盖记录长度差异。
+**同版本有两种布局。** [硬件仓库提交 5065e8e7](https://github.com/MisaZhu/ewokos.hardwares/commit/5065e8e7a8149fc9dd95bae369a67377e6fa01dc) 把 SSBO 上限从 4 改到 8，版本号仍是 1。旧版 scalars 从 450 开始，记录长 580。部分说明文字仍写 4。[独立加载器](../src/v3d/image.cpp)对两种布局都做验证，仅接受恰有一种成立的输入。[宿主 KUDA 移植](v3d-p24.zh-CN.md)则固定使用支持四个绑定的 BSP。单核文件首个 blob 的对齐可能掩盖记录长度差异。
 
 ### GPD3 程序头与样本
 

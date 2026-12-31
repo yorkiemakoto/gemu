@@ -2,6 +2,17 @@
 
 [文档索引](README.zh-CN.md) · [English](api.md) · [执行模型](architecture.zh-CN.md)
 
+## 选择接口
+
+| 需求 | 接口 | 最小示例 |
+| --- | --- | --- |
+| 执行 V1 程序 | [C11 上下文](#gpuemu-v1-c-abi) | [c_smoke.c](../tests/c_smoke.c) |
+| 直接运行 QPU 内核 | [C++20 程序与缓冲区](#v3d-71-c20-api) | [pair_add.cpp](../examples/v3d/pair_add.cpp) |
+| 提交 CSD 作业或回放捕获 | [C11 队列和 C++20 捕获读取器](#v3d-设备与捕获) | [device.c](../tests/device.c) · [trace.cpp](../tests/trace.cpp) |
+| 提供客体 RAM 和 IRQ 回调 | [C11 MMIO](#v3d-mmio-的-c11-abi) · [时序](#可选-v3d-时序) | [lanes.c](../examples/p3/lanes.c) |
+
+## 编译示例
+
 链接 CMake 目标 `gemu_lib` 或其别名 `gemu::gemu` 即可获得公开头文件路径和静态库。两个接口都用 C++ 驱动完成最终链接。[Release 构建](../README.zh-CN.md)完成后，可在仓库根目录单独编译两个完整示例。
 
 ```sh
@@ -14,6 +25,8 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 ```
 
 [C11 示例](../tests/c_smoke.c) 校验 17 个平方数的两倍、两组和十步，成功时无输出，退出码为 0。[C++20 示例](../examples/v3d/pair_add.cpp) 打印 `3 7 waves=8`。对应的 CTest 用例是 `abi.c11` 与 `v3d.cpp_example`。
+
+若 C 客户端链接时报 C++ 符号未定义，按上例用 `cc` 编译 C 源文件，再用 `c++` 完成链接。在 CMake 项目中，先用 `add_subdirectory` 引入 GEMU 源码目录，再通过 `target_link_libraries(my_app PRIVATE gemu::gemu)` 链接。
 
 ## 兼容性
 
@@ -34,7 +47,7 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 1. 将 `gemu_get_device()` 返回的只读单例传给 `gemu_create_context`。每个上下文独享地址空间和 256 MiB 配额。同一上下文的操作由调用者串行化。
 2. `gemu_alloc` 从 4 GiB 起按 256 字节对齐首次适配，返回清零的存储。用 64 位的 `gemu_addr` 保存地址。`gemu_map` 把调用者的可写主机内存借给非零 GPU 地址，计入相同配额。区间不得重叠或回绕。
 3. `gemu_upload` 和 `gemu_download` 按字节复制，允许区间内偏移和主机存储重叠，拒绝零长度和跨区间访问。映射存储须一直有效至解除映射或销毁上下文，执行期间避免并发改写。
-4. 按 [V1 编码](isa.zh-CN.md)用 `gemu_v1_word` 构造 1 至 65536 个指令字。`gemu_launch.code_words` 为字数，`threads` 为正的 `uint32_t`，`buffers[3]` 填 GPU 字节地址。槽可以指向区间内部，只有活跃通道真正访存时才检查 4 字节对齐和字索引范围。
+4. 按 [V1 编码](isa.zh-CN.md)用 `gemu_v1_word` 构造 1 至 65536 个指令字。`gemu_launch.code_words` 为字数，`threads` 为正的 `uint32_t`，`buffers` 的三个元素分别填入 GPU 字节地址。槽可以指向区间内部，只有活跃通道真正访存时才检查 4 字节对齐和字索引范围。
 5. `gemu_dispatch` 同步执行。`max_steps` 为 0 时选用设备默认上限 10000000。调用期间代码与派发参数须可读。可选的 `gemu_stats` 即使失败也会返回已完成组数和成功执行的指令数。故障写指令中较早通道的写入可能已经生效。
 6. `gemu_free` 按精确基址释放或解除映射。`gemu_destroy_context` 清理剩余区间，映射的主机存储始终归调用者所有。
 
@@ -60,9 +73,11 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 
 ## V3D 设备与捕获
 
-[device.h](../include/gemu/device.h) 提供 C11 队列、BO 和 Fence 接口。[trace.hpp](../include/gemu/trace.hpp) 将记录解析为提交和独立的期望输出。生命周期、错误语义与示例见 [P2 指南](v3d-p2.zh-CN.md)。
+[device.h](../include/gemu/device.h) 提供 C11 队列、BO 和 Fence 接口。[trace.hpp](../include/gemu/trace.hpp) 将记录解析为提交和独立的期望输出。生命周期、错误语义与示例见 [队列指南](v3d-p2.zh-CN.md)。
 
-`Program::groups`、`groups_y`、`groups_z` 分别是三轴组数，`local_size` 为组内调用总数。`gemu_submit_csd_ex` 在原 CSD 之外复制可选的 `gemu_csd_options`。和 `Program` 一样，可设 `shared_base`、`shared_bytes` 和 `reverse`，全零保持默认。`Dispatch::options` 只供主机选择回放参数。C 接口保留原有结构布局，C++ 调用方应随静态库重新编译。见 [P2.3](v3d-p23.zh-CN.md)。
+`Program::groups`、`groups_y`、`groups_z` 分别是三轴组数，`local_size` 为组内调用总数。`gemu_submit_csd_ex` 在原 CSD 之外复制可选的 `gemu_csd_options`。和 `Program` 一样，可设 `shared_base`、`shared_bytes` 和 `reverse`，全零保持默认。`Dispatch::options` 只供主机选择回放参数。C 接口保留原有结构布局，C++ 调用方应随静态库重新编译。见 [工作组语义](v3d-p23.zh-CN.md)。
+
+离线比对时，仅把 `capture.dispatch` 传给 `replay`，再按可写 BO 的顺序比较 `Replay::outputs` 与 `capture.expected`。C++ 客户端可在派发前后调用 [`Profiler::begin` 和 `finish`](v3d-p25.zh-CN.md#计数规则)统计指令与访存。
 
 ## V3D MMIO 的 C11 ABI
 
@@ -78,4 +93,4 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 
 ## 可选 V3D 时序
 
-[Timing](../include/gemu/timing.hpp) 提供同步 C++20 接口 `run`、`replay`、`stats` 与 `reset`。[C11 扩展](../include/gemu/timing.h)提供配置、校验、`gemu_mmio_advance` 和 `gemu_mmio_timing`。虚拟时钟换算、事件截止时刻和适用范围见 [P4 指南](v3d-p4.zh-CN.md)。
+[Timing](../include/gemu/timing.hpp) 提供同步 C++20 接口 `run`、`replay`、`stats` 与 `reset`。[C11 扩展](../include/gemu/timing.h)提供配置、校验、`gemu_mmio_advance` 和 `gemu_mmio_timing`。虚拟时钟换算、事件截止时刻和适用范围见 [时序指南](v3d-p4.zh-CN.md)。

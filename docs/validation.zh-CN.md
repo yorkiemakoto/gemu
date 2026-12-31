@@ -2,6 +2,8 @@
 
 [文档索引](README.zh-CN.md) · [English](validation.md) · [V3D 支持矩阵](v3d-p1.zh-CN.md)
 
+先完成[默认构建](../README.zh-CN.md#快速开始)。只验证某一模块时可按需[筛选测试](../AGENTS.zh-CN.md#构建与选择测试)。下文分别记录主机回归测试、树莓派 5 历史比较和客体中断投递。
+
 ## 主机结果
 
 可选的 [QEMU 与 EwokOS 验收](../ports/qemu/README.zh-CN.md)单独记录 QTest、客体 DMA、GIC 应答和 CPU 回退对照。下表仅统计 CTest。
@@ -15,11 +17,29 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 [CTest](../tests/CMakeLists.txt) 默认构建含七项 [P3 测试](v3d-p3.zh-CN.md)和五项 [P4 测试](v3d-p4.zh-CN.md)。两版可选镜像分别增加 26 和 13 项。计数含 Python 3.8+ 测试。表中仅统计主机测试。另见 [Pi 5 加法对拍](v3d-p2.zh-CN.md)与[工作组实测、样本摘要及重建](v3d-p23.zh-CN.md)。尚未复验 Linux，步数无法预测 GPU 性能。
 
-[P2.4 构建与板测](v3d-p24.zh-CN.md)需要独立导出的 KUDA 源码及新编译的 `waves.v3d`。新增的五项 `kuda.*` 测试涵盖设备选择、禁止回退、原版图应用、错误恢复及逐次派发对拍。下方 CLI 覆盖数单独统计。
+[KUDA 构建与板测](v3d-p24.zh-CN.md)需要独立导出的 KUDA 源码及新编译的 `waves.v3d`。新增的五项 `kuda.*` 测试涵盖设备选择、禁止回退、原版图应用、错误恢复及逐次派发对拍。下方 CLI 覆盖数单独统计。
 
 第六项 [P2.5 批量测试](../tests/batch.py)恢复两轮真机记录，在 GEMU 上执行、回放全部派发并运行负例。详见[构建、采集、存档摘要和计时](v3d-p25.zh-CN.md)。六套全新主机构建均通过。CTest 无需建立 SSH 连接。
 
+## 客体中断验证结果
+
+[QTest](../ports/qemu/README.zh-CN.md) 验证设备和 GIC，不执行客体中断处理程序。EwokOS 的严格验收还要求每个作业都有完整读回、匹配的 ISR 票号以及等待者先阻塞再被唤醒的证据。即使所有输出字都正确，也有冷启动未通过验收。
+
+| 历史批次 | 严格通过 | 未通过 |
+| --- | ---: | --- |
+| [原始 v5](../ports/qemu/timing.zh-CN.md#固定次数冷启动与唤醒证据)，含早期对照组 | 21/25 | 4/25 未观测到阻塞后释放。时序模式常规输出通过 2/5，延后输出通过 4/5 |
+| [插桩 wake-v5](../ports/qemu/timing.zh-CN.md#可选-wake-v5-锁内诊断) | 8/10 | 2/10 未通过。一次在阻塞前收到唤醒，另一次在提交前等待 shell 超时。时序模式通过 3/5 |
+
+锁内跟踪只能解释其中一次插桩运行。原始四次失败的具体原因仍未查明。更早的串口混行或缺少阻塞证据的记录另计，仍未通过。诊断回放成功不会改变严格验收结果。
+
 ## 复现
+
+最右一列使用 [KUDA 批量验证配置](v3d-p25.zh-CN.md#用本地镜像复现)。若测试数量偏少，检查配置时是否缺少 Python 或可选输入。未检测到 Python 时，默认构建注册 121 项。可先列出测试再比较。
+
+```sh
+ctest --test-dir build-release -N
+ctest --test-dir build-release --output-on-failure
+```
 
 Release 见[快速开始](../README.zh-CN.md)。使用带有相应运行库的 Clang 或 GCC，在独立目录中启用地址和未定义行为检查。
 
@@ -28,6 +48,8 @@ cmake -S . -B build-sanitize -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGEMU_SANITIZE=O
 cmake --build build-sanitize
 ctest --test-dir build-sanitize --output-on-failure
 ```
+
+### 外部镜像
 
 外部镜像不随仓库分发。先把 `OPS55` 和 `OPS39` 设为对应 `ops.v3d` 文件的绝对路径，再执行下列命令。也可只传其中一个 CMake 文件选项。新建构建目录可避免沿用旧路径。
 

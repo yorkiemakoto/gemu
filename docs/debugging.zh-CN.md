@@ -4,6 +4,13 @@
 
 [Release 构建](../README.zh-CN.md)完成后在仓库根目录执行。CLI 向标准错误流报告错误，退出码为 1，`diff` 发现差异时返回 2。`--trace` 支持 V3D 运行与捕获回放，V1 可根据错误中的轮次、组号、PC 和通道定位。
 
+| 现象 | 首先检查 |
+| --- | --- |
+| 退出 1，带通道号和地址 | [对照最后一个活跃地址与映射范围](#复现一次越界写入) |
+| 退出 1，提示超限或 CPU 结果不一致 | [检查预算与校验模式](#区分预算耗尽与校验失败) |
+| `diff` 退出 2 | [定位 GEMU 中最后的写入者](#捕获记录)，再检查内核对执行顺序的要求 |
+| 客体已写回却未唤醒 | [检查中断屏蔽、应答和等待状态](../ports/qemu/README.zh-CN.md#联合运行和中断超时) |
+
 ## 跟踪一次写入
 
 [lanes.bin](../examples/v3d/lanes.bin) 和 [lanes.hex](../examples/v3d/lanes.hex) 表示同样的 11 条指令。反汇编展示静态代码，跟踪则按实际执行顺序，在每条指令生效前输出状态。
@@ -60,8 +67,28 @@ gemu: group=0 wave=0 pc=2 word=0x3800318c3803f146: TMU lane=15 out of bounds add
 
 ## 捕获记录
 
-`gemu diff FILE.gemutrace --trace` 打印重定位、重建的 CFG、每条指令和访存。发生差异时报告首次不一致的输出字及其最后一次 GEMU 写入。参见 [Pi 5 示例](v3d-p2.zh-CN.md)。
+先从已知正确的捕获开始。[独立校验脚本](../examples/p2/verify.py)还会在临时副本中只翻转期望值的一位。这一步需要 Python 3.8+。转储文件须使用新路径。
+
+```sh
+./build-release/gemu diff examples/p2/pi.gemutrace --dump build-release/out.bin \
+  --trace 2>build-release/writers.log
+grep 'store address=0x40004f94' build-release/writers.log
+python3 examples/p2/verify.py ./build-release/gemu
+```
+
+原记录应通过。故意制造的差异中，`bo=2 index=997` 表示第三个缓冲区中下标为 997 的字。换址后地址为 `0x40004000 + 4 × 997 = 0x40004f94`，在跟踪中对应 `group=7 wave=6 lane=5 pc=25` 的写入。脚本末行应为 `negative_exit=2 replay_unchanged=yes original_unchanged=yes`。完整诊断见[捕获指南](v3d-p2.zh-CN.md#离线回放)。
+
+排查自己的样本时，从报告的 BO 和下标出发，核对日志开头的换址基址、重建的 CFG 和展开的 uniform。若 GEMU 从未写过该字，先检查派发范围、保护区和谓词，再分析算术指令。跟踪只能定位模拟器中的写入者。
 
 ## 工作组跟踪
 
-`gemu replay examples/p23/exchange.gemutrace --trace` 的 `barrier-wait` 和 `barrier-release` 带轮次与发出 SYNCB 的 PC。`tmuwt` 只等待本波写入。`atomic-old` 和随后的 `store` 分别报告原子操作前后的值。`group` 按 X 最快展平，`wave` 为组内序号。原子返回顺序可能不同，见 [P2.3 验证方法](v3d-p23.zh-CN.md)。
+`gemu replay examples/p23/exchange.gemutrace --trace` 的 `barrier-wait` 和 `barrier-release` 带轮次与发出 SYNCB 的 PC。`tmuwt` 只等待本波写入。`atomic-old` 和随后的 `store` 分别报告原子操作前后的值。`group` 按 X 最快展平，`wave` 为组内序号。原子返回顺序可能不同，见 [工作组验证方法](v3d-p23.zh-CN.md)。
+
+### 两次有效执行的输出顺序不同
+
+请分别执行下列命令。第一条在 `bo=1 index=1` 处退出 2。第二条确认两路旧值都是合法排列，同时核对最终计数和保护字。只有顺序未定义的取号字段才能使用这一标准。
+
+```sh
+./build-release/gemu diff examples/p23/tickets.gemutrace
+python3 -B examples/p23/verify.py --gemu ./build-release/gemu examples/p23/tickets.gemutrace
+```

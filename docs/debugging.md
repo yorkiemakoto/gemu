@@ -4,6 +4,13 @@
 
 Run from the repository root after the [Release build](../README.md). CLI errors go to stderr and return exit code 1. A `diff` mismatch returns 2. V3D runs and capture replay support `--trace`. For V1, use the pass, group, PC and lane in the diagnostic.
 
+| Symptom | First check |
+| --- | --- |
+| Exit 1 with a lane and address | [Compare the last active address with the mapping](#reproduce-an-out-of-bounds-write) |
+| Exit 1 with a limit or CPU mismatch | [Check the budget and reference mode](#distinguish-budget-exhaustion-from-a-wrong-result) |
+| Exit 2 from `diff` | [Locate the last GEMU writer](#captured-dispatches), then check the kernel's ordering rules |
+| Guest completed stores but did not wake | [Check IRQ masking, acknowledgement and wait state](../ports/qemu/README.md#combined-run-and-irq-timeouts) |
+
 ## Follow a store
 
 [lanes.bin](../examples/v3d/lanes.bin) and [lanes.hex](../examples/v3d/lanes.hex) encode the same 11 words. Disassembly shows static code. The trace shows instructions in execution order, before their effects.
@@ -60,8 +67,28 @@ For a report, include the exact command, input identity, first failing PC and a 
 
 ## Captured dispatches
 
-`gemu diff FILE.gemutrace --trace` prints relocation, reconstructed CFG, instructions and memory events. A difference reports the first mismatched output word and its last GEMU writer. See the [Pi 5 example](v3d-p2.md).
+Start with a known-good capture. The [independent verifier](../examples/p2/verify.py) also changes a single expected bit in a temporary copy. Use Python 3.8+ for that step. Choose an unused dump path.
+
+```sh
+./build-release/gemu diff examples/p2/pi.gemutrace --dump build-release/out.bin \
+  --trace 2>build-release/writers.log
+grep 'store address=0x40004f94' build-release/writers.log
+python3 examples/p2/verify.py ./build-release/gemu
+```
+
+The original passes. In the deliberate mismatch, `bo=2 index=997` means word 997 of the third buffer. Its relocated address is `0x40004000 + 4 × 997 = 0x40004f94`. Match that store in the trace with `group=7 wave=6 lane=5 pc=25`. The verifier should finish with `negative_exit=2 replay_unchanged=yes original_unchanged=yes`. The [capture guide](v3d-p2.md#replay-without-a-board) shows the full diagnostic.
+
+For your own failure, start with the reported BO and index. Inspect the relocated base, reconstructed CFG and expanded uniforms at the top of the log. If GEMU never wrote that word, check the launch extent, guard region and predicate before looking at arithmetic. The trace identifies the emulator writer only.
 
 ## Trace a workgroup
 
-`gemu replay examples/p23/exchange.gemutrace --trace` reports `barrier-wait` and `barrier-release` with the round and issuing SYNCB PC. `tmuwt` waits for stores in this wave only. `atomic-old` and the following `store` show the values before and after an atomic operation. `group` is X-fastest and `wave` is group-relative. See [P2.3 verification](v3d-p23.md) for unordered returns.
+`gemu replay examples/p23/exchange.gemutrace --trace` reports `barrier-wait` and `barrier-release` with the round and issuing SYNCB PC. `tmuwt` waits for stores in this wave only. `atomic-old` and the following `store` show the values before and after an atomic operation. `group` is X-fastest and `wave` is group-relative. See [workgroup verification](v3d-p23.md) for unordered returns.
+
+### When two valid runs differ
+
+Run these separately. The first command exits 2 at `bo=1 index=1`. The second accepts both streams of old values as legal permutations and checks final counters and guards. Apply that rule only to the unordered ticket fields.
+
+```sh
+./build-release/gemu diff examples/p23/tickets.gemutrace
+python3 -B examples/p23/verify.py --gemu ./build-release/gemu examples/p23/tickets.gemutrace
+```

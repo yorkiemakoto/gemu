@@ -4,6 +4,8 @@
 
 在[客体运行命令](README.zh-CN.md#重建和运行客体)中使用 `-machine virt-11.1,accel=tcg,gic-version=3,gemu-v3d=on`，另加 `-global gemu-v3d.timing=on`。省略全局选项时保留功能步进。机器开关仍决定是否创建设备。两种模式共用 MMIO 窗口、MMU、仅限 RAM 的 DMA 及 CORE0/HUB 两条中断线。
 
+用 [QTest](#在仓库根目录复验) 检查精确的虚拟时间期限，用 [EwokOS](#ewokos-v5-验收)确认中断能否唤醒阻塞中的客体进程。[原始 25 次启动](#固定次数冷启动与唤醒证据)中 **21 次严格通过，4 次未通过**。另有 [10 次插桩启动](#可选-wake-v5-锁内诊断)，**8 次严格通过，2 次未通过**。
+
 ## 选项和时钟约定
 
 在设备实例化前以 `-global gemu-v3d.NAME=VALUE` 设置各属性。[设备](gemu-v3d.c)从链接的核心取得默认模型参数并由核心校验。无需新增客体寄存器。
@@ -23,7 +25,7 @@
 
 ## 在仓库根目录复验
 
-P4 机器补丁需要新的构建目录。[构建脚本](build.sh)将 PIC 库、系统模拟器、时序头文件、设备及补丁的 SHA-256 写入 `logs/link.sha256`。
+先准备[构建依赖](README.zh-CN.md#在仓库根目录构建和运行-qtest)。若已构建当前版本，可复用目录并跳过构建命令。[构建脚本](build.sh)将 PIC 库、系统模拟器、时序头文件、设备及补丁的 SHA-256 写入 `logs/link.sha256`。
 
 ```sh
 Q=build-p4-qemu
@@ -52,6 +54,8 @@ python3 -B ports/qemu/qtest_timing.py --build "$Q"
 
 复用原 v5 目录或按[客体构建说明](README.zh-CN.md#重建和运行客体)生成镜像，将 `G` 设为这些目录的父目录。脚本使用独立快照，比较运行前后的内核和磁盘哈希，日志写入 `$Q/logs`。跟踪内容请勿公开。
 
+两种模式请分别执行。函数在每种模式内遇到首个失败配置即停止。若需保留失败在内的完整计数，请用下文固定次数的启动测试。
+
 ```sh
 G="$Q/ewokos"
 python3 -B ports/qemu/guest/check.py "$G"
@@ -64,7 +68,8 @@ check_v5() {
     python3 -B ports/qemu/accept.py "$G/masked-v5" --build "$Q" --test kuda-masked "$@" &&
     python3 -B ports/qemu/accept.py "$G/second-v5" --build "$Q" --test kuda-second "$@"
 }
-check_v5 && check_v5 --timing
+check_v5
+check_v5 --timing
 python3 -B ports/qemu/accept.py "$G/native-v5" --build "$Q" --test pair --timing --clock-mhz 333 --budget 1
 ```
 
@@ -88,7 +93,11 @@ python3 -B ports/qemu/reject.py "$RUN" --gemu "$Q/gemu/gemu" --test kuda --timin
 
 ```sh
 python3 -B ports/qemu/stability.py "$G/native-v5" --build "$Q" --compare-serial --p3-build build-p4-qemu-p3
-S="$Q/logs/series-REPLACE_WITH_PRINTED_SUFFIX"
+```
+
+将 `S` 设为命令打印的批次目录，即使退出码非零也要审计完整计划。
+
+```sh
 python3 -B ports/qemu/audit.py --series "$S" --build "$Q" > "$S/audit.jsonl"
 ```
 
@@ -118,7 +127,11 @@ G="$Q/ewokos"
 ./ports/qemu/guest/wake.sh "$G/native-v5" "$Q/wake"
 python3 -B ports/qemu/wake_test.py -v
 python3 -B ports/qemu/stability.py "$Q/wake/wake-v5" --build "$Q" --wake-probe
-S="$Q/logs/series-REPLACE_WITH_PRINTED_SUFFIX"
+```
+
+将 `S` 设为命令打印的批次目录，即使退出码非零也要审计完整计划。
+
+```sh
 python3 -B ports/qemu/audit.py --series "$S" --build "$Q" > "$S/audit.jsonl"
 ```
 

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 240" width="1120" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">GEMU · V3D 7.1 · SIMD16</title>
+  <desc id="desc">Output mask for pair_add at indices 992 to 1007. Lanes 0 through A write results. B through F are masked.</desc>
+  <style>
+    @media (max-width: 650px) {
+      .labels { display: none }
+      .wordmark { transform: translate(58px, 70px) }
+      .tracks { transform: translate(644px, 42px) }
+    }
+  </style>
+  <rect width="1120" height="240" rx="16" fill="#0b1829"/>
+  <!-- Custom wordmark, drawn as paths so it does not depend on installed fonts. -->
+  <g class="wordmark" fill="#f5f9fc" transform="translate(58 54)">
+    <path d="M22 0H95V20H29L22 27V73L29 80H73V60H47V41H95V100H22L0 78V22Z"/>
+    <path d="M116 0H202V20H138V40H194V59H138V80H202V100H116Z"/>
+    <path d="M222 100V0H245L277 43L309 0H332V100H310V33L277 77L244 33V100Z"/>
+    <path d="M354 0H376V72L384 80H421L429 72V0H451V78L429 100H376L354 78Z"/>
+  </g>
+  <g class="labels">
+    <rect x="58" y="181" width="14" height="14" fill="#52ecd3"/>
+    <text x="86" y="196" fill="#c4d7e9" font-family="monospace" font-size="21" letter-spacing="4">V3D 7.1 / SIMD16</text>
+  </g>
+  <!-- A filled terminal indicates a store from this SIMD16 wave. -->
+  <defs>
+    <path id="wire" d="M0 0V48L-44 92V149" fill="none" stroke-width="5"/>
+    <g id="terminal">
+      <use href="#wire" stroke="currentColor"/>
+      <rect x="-50" y="144" width="12" height="12" fill="currentColor"/>
+    </g>
+    <g id="idle" stroke="#48647d">
+      <use href="#wire"/>
+      <rect x="-49" y="145" width="10" height="10" fill="#0b1829" stroke-width="2"/>
+    </g>
+  </defs>
+  <g class="tracks" transform="translate(644 28)">
+    <g color="#66baff">
+      <use href="#terminal" x="0"/>
+      <use href="#terminal" x="28"/>
+      <use href="#terminal" x="56"/>
+    </g>
+    <g color="#4ed9ee">
+      <use href="#terminal" x="84"/>
+      <use href="#terminal" x="112"/>
+      <use href="#terminal" x="140"/>
+      <use href="#terminal" x="168"/>
+    </g>
+    <g color="#52ecd3">
+      <use href="#terminal" x="196"/>
+      <use href="#terminal" x="224"/>
+      <use href="#terminal" x="252"/>
+      <use href="#terminal" x="280"/>
+    </g>
+    <use href="#idle" x="308"/>
+    <use href="#idle" x="336"/>
+    <use href="#idle" x="364"/>
+    <use href="#idle" x="392"/>
+    <use href="#idle" x="420"/>
+  </g>
+  <g class="labels" font-family="monospace" font-size="17" text-anchor="middle">
+    <text x="600 628 656 684 712 740 768 796 824 852 880" y="212" fill="#b7e9ed">0123456789A</text>
+    <text x="908 936 964 992 1020" y="212" fill="#8da6c1">BCDEF</text>
+  </g>
+</svg>

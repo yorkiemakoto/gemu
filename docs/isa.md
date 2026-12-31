@@ -2,6 +2,8 @@
 
 [Documentation](README.md) · [简体中文](isa.zh-CN.md) · [C ABI](api.md)
 
+Use the [default build](../README.md#quickstart) from the repository root. V1 is a small unsigned integer ISA for experimenting with lanes, masks and reductions. For native QPU binaries, use [`gemu v3d`](v3d-p1.md).
+
 ## Run a text program
 
 ```sh
@@ -19,6 +21,15 @@ The first line must be `GPUEMU-V1 <elements|groups> <add|mul|sum>`. Remaining li
 - `elements` produces one value per input in one pass. [vector_add](../examples/vector_add) and [vector_mul](../examples/vector_mul) differ at PC 3 and in their reference selection.
 - `groups` produces one value per group. [reduce_sum](../examples/reduce_sum) keeps only lane 0 after reduction and stores by group index. The CLI reuses slot 2 as the next slot 0 and leaves slot 1 unchanged. Size 17 produces partials 136 and 17, then 153. Even size 1 runs once.
 - `add`, `mul` and `sum` select the CPU comparison. Execution is determined by the instruction stream. A wrong output shape or value fails verification.
+
+### Check a change to the instruction stream
+
+Copy the program into the build directory and replace the ADD at PC 3 with MUL. Keep its `add` reference. The following run should exit 1 with `reference mismatch index=0 expected=4 actual=3`. The first inputs are 1 and 3. The comparison catches the changed opcode even though the header still selects addition.
+
+```sh
+sed 's/02010310/02010311/' examples/vector_add > build-release/changed-v1
+./build-release/gemu run build-release/changed-v1
+```
 
 ## Encoding
 

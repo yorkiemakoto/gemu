@@ -2,6 +2,17 @@
 
 [Documentation](README.md) · [简体中文](api.zh-CN.md) · [Execution model](architecture.md)
 
+## Choose an interface
+
+| Need | Interface | Small client |
+| --- | --- | --- |
+| Execute a V1 program | [C11 context](#gpuemu-v1-c-abi) | [c_smoke.c](../tests/c_smoke.c) |
+| Run a QPU kernel directly | [C++20 program and buffers](#v3d-71-c20-api) | [pair_add.cpp](../examples/v3d/pair_add.cpp) |
+| Submit CSD jobs or replay a capture | [C11 queue and C++20 capture reader](#v3d-device-and-capture) | [device.c](../tests/device.c) · [trace.cpp](../tests/trace.cpp) |
+| Provide guest RAM and IRQ callbacks | [C11 MMIO](#v3d-mmio-c11-abi) · [Timing](#optional-v3d-timing) | [lanes.c](../examples/p3/lanes.c) |
+
+## Compile the examples
+
 Link the CMake target `gemu_lib` or its alias `gemu::gemu`. It exports the include directory and builds a static library. Use the C++ linker for either API. After the [Release build](../README.md), compile both complete clients from the repository root.
 
 ```sh
@@ -14,6 +25,8 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 ```
 
 The [C11 client](../tests/c_smoke.c) exits silently with status 0 after checking 17 doubled squares, two groups and ten steps. The [C++20 client](../examples/v3d/pair_add.cpp) prints `3 7 waves=8`. CTest runs both as `abi.c11` and `v3d.cpp_example`.
+
+If a C client links with undefined C++ symbols, compile its source with `cc` and use `c++` for the final link as above. When embedding via CMake, add the GEMU source directory with `add_subdirectory` before linking your target with `target_link_libraries(my_app PRIVATE gemu::gemu)`.
 
 ## Compatibility
 
@@ -34,7 +47,7 @@ Use [gemu.h](../include/gemu/gemu.h) and [v1.h](../include/gemu/v1.h).
 1. Pass the immutable singleton returned by `gemu_get_device()` to `gemu_create_context`. Each context has an independent address space and a 256 MiB budget. Serialize access to a context.
 2. `gemu_alloc` returns a zero-filled, 256-byte-aligned allocation at or above 4 GiB. Keep addresses in `gemu_addr` (64 bits). `gemu_map` borrows caller-owned writable bytes at a nonzero GPU address. Mappings count against the same quota and cannot overlap or wrap.
 3. `gemu_upload` and `gemu_download` copy nonempty byte ranges within one region, allowing interior offsets and overlapping host storage. Keep mapped storage alive until free or destruction. Avoid concurrent writes.
-4. Encode 1–65,536 words with `gemu_v1_word` using the [V1 encoding](isa.md). Set `gemu_launch.code_words` to the word count, `threads` to a positive `uint32_t` and `buffers[3]` to GPU byte addresses. A slot may point inside a mapping. The interpreter checks it on active access, using 4-byte alignment and a word index.
+4. Encode 1–65,536 words with `gemu_v1_word` using the [V1 encoding](isa.md). Set `gemu_launch.code_words` to the word count, `threads` to a positive `uint32_t` and the three `buffers` elements to GPU byte addresses. A slot may point inside a mapping. The interpreter checks it on active access, using 4-byte alignment and a word index.
 5. `gemu_dispatch` runs synchronously. A zero `max_steps` selects the device default of 10,000,000. Keep code and launch data readable during the call. Optional `gemu_stats` includes completed groups and successful instructions even on failure. Earlier lanes of a faulting store may already have written data.
 6. `gemu_free` takes the exact region base. `gemu_destroy_context` releases all remaining regions. The caller retains ownership of mapped host storage.
 
@@ -60,9 +73,11 @@ Image, decoding and execution faults throw `std::runtime_error`. Prior stores su
 
 ## V3D device and capture
 
-[device.h](../include/gemu/device.h) provides the C11 queue, BO and fence API. [trace.hpp](../include/gemu/trace.hpp) parses a dispatch separately from its expected outputs. The [P2 guide](v3d-p2.md) covers lifetime, errors and examples.
+[device.h](../include/gemu/device.h) provides the C11 queue, BO and fence API. [trace.hpp](../include/gemu/trace.hpp) parses a dispatch separately from its expected outputs. The [queue guide](v3d-p2.md) covers lifetime, errors and examples.
 
-`Program::groups`, `groups_y` and `groups_z` count groups per axis. `local_size` counts all invocations per group. `gemu_submit_csd_ex` copies optional `gemu_csd_options` alongside the CSD. It accepts `shared_base`, `shared_bytes` and `reverse` like `Program`. Zero selects the defaults. `Dispatch::options` holds host-only replay overrides. C layouts are unchanged. Rebuild C++ callers with the static library. See [P2.3](v3d-p23.md).
+`Program::groups`, `groups_y` and `groups_z` count groups per axis. `local_size` counts all invocations per group. `gemu_submit_csd_ex` copies optional `gemu_csd_options` alongside the CSD. It accepts `shared_base`, `shared_bytes` and `reverse` like `Program`. Zero selects the defaults. `Dispatch::options` holds host-only replay overrides. C layouts are unchanged. Rebuild C++ callers with the static library. See [workgroup semantics](v3d-p23.md).
+
+For offline comparison, pass only `capture.dispatch` to `replay`, then compare `Replay::outputs` with `capture.expected` in writable BO order. To count instructions and memory operations in a C++ client, wrap a dispatch with [`Profiler::begin` and `finish`](v3d-p25.md#counting-rules).
 
 ## V3D MMIO C11 ABI
 
@@ -78,4 +93,4 @@ Image, decoding and execution faults throw `std::runtime_error`. Prior stores su
 
 ## Optional V3D timing
 
-[Timing](../include/gemu/timing.hpp) exposes synchronous C++20 `run`, `replay`, `stats` and `reset`. The [C11 extension](../include/gemu/timing.h) adds configuration, validation, `gemu_mmio_advance` and `gemu_mmio_timing`. See the [P4 guide](v3d-p4.md) for virtual clock conversion, deadlines and scope.
+[Timing](../include/gemu/timing.hpp) exposes synchronous C++20 `run`, `replay`, `stats` and `reset`. The [C11 extension](../include/gemu/timing.h) adds configuration, validation, `gemu_mmio_advance` and `gemu_mmio_timing`. See the [timing guide](v3d-p4.md) for virtual clock conversion, deadlines and scope.

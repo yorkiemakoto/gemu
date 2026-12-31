@@ -2,13 +2,24 @@
 
 [Documentation](README.md) · [Current support](v3d-p1.md) · [Host validation](validation.md) · [简体中文](v3d.zh-CN.md)
 
-This page preserves the read-only P0 investigation and the original integration plan. P1 now handles KFAT, KVD7 and a subset of native QPU code in a separate backend. See the [V3D 7.1 guide](v3d-p1.md) for supported features and validation commands. GPUEMU-V1 and V3D both use 64-bit instructions with different encodings and execution state.
+Use these format notes to inspect a kudacc file or investigate a loader error. They describe the inspected compiler and driver revisions. The [current support matrix](v3d-p1.md#support-matrix) lists which fields and instructions GEMU executes. In particular the driver can describe spill storage and packed groups that the interpreter rejects. The [original comparison plan](#integration-and-hardware-comparison-proposed-during-p0) remains below.
+
+## Inspect a bundled image
+
+From the repository root after the [quickstart](../README.md), read the container signature, then disassemble the selected entry.
+
+```sh
+od -An -tx1 -N 8 examples/v3d/kernels.v3d
+./build-release/gemu v3d disasm examples/v3d/kernels.v3d --entry pair_add
+```
+
+Expect `4b 56 44 37 01 00 00 00` (KVD7 v1) and 33 instructions, PC 0 through 32. For a KFAT file, locate the arch 71 payload first. If the header looks right but the record table fails, check both record sizes below before inspecting the QPU words.
 
 ## Evidence and scope
 
 The [Mesa V3D documentation](https://docs.mesa3d.org/drivers/v3d.html) identifies Raspberry Pi 5 with V3D 7.1. The [Linux V3D documentation](https://docs.kernel.org/gpu/v3d.html) describes CSD compute dispatch. The field descriptions below come from public implementations and local source inspection. They cover only part of the hardware. The [EwokOS kudacc guide](https://github.com/MisaZhu/ewokos/blob/master/docs/wiki/31-kudacc.zh.md) explains compilation, but the SSBO limit varies by revision.
 
-The adjacent `ewokos` checkout at `b547b131e` had no populated hardware submodule. The `ewokos.projects` checkout at `128b3330` only included the nv/qc kudacc backends. A separate local EwokOS worktree provided these matching revisions.
+The original survey found an unpopulated hardware submodule at `b547b131e` and only nv/qc kudacc backends in `ewokos.projects` at `128b3330`. The tables below use the following matching snapshots.
 
 | Project | Revision inspected | Key sources |
 | --- | --- | --- |
@@ -41,7 +52,7 @@ The investigation checked structure offsets with Clang's `-fdump-record-layouts-
 
 The compiler supports 1–32 parameters and uses param_base 0x160. Four-byte scalars and eight-byte pointers use natural alignment and must fit inside param_total. Reflected scalars, the optional null-pointer mask and grid dimensions must fit inside uniform_dwords, a dispatch window of at most 64 dwords. The compiler subset accepts up to eight SSBOs and three nonzero local_size dimensions with a product of at most 256. It rejects shared memory and shuffle. The spill_size field measures spill storage in bytes per thread.
 
-**Two layouts share a version.** [Hardware revision 5065e8e7](https://github.com/MisaZhu/ewokos.hardwares/commit/5065e8e7a8149fc9dd95bae369a67377e6fa01dc) raised the SSBO limit from four to eight without changing version 1. The older scalar table starts at 450 in a 580-byte record. Some documentation still lists four SSBOs. A loader should either pin the writer revision or validate every record and payload under both layouts. Accept exactly one valid candidate and reject ambiguity. Alignment of the first blob can hide the record-size difference in single-kernel files.
+**Two layouts share a version.** [Hardware revision 5065e8e7](https://github.com/MisaZhu/ewokos.hardwares/commit/5065e8e7a8149fc9dd95bae369a67377e6fa01dc) raised the SSBO limit from four to eight without changing version 1. The older scalar table starts at 450 in a 580-byte record. Some documentation still lists four SSBOs. The [standalone loader](../src/v3d/image.cpp) checks both layouts and requires exactly one valid candidate. The [host KUDA port](v3d-p24.md) pins a four-binding BSP. Alignment of the first blob can hide the record-size difference in single-kernel files.
 
 ### GPD3 header and samples
 

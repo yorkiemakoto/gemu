@@ -2,20 +2,27 @@
 
 [Documentation](README.md) · [简体中文](v3d-p4.zh-CN.md) · [Profiling](v3d-p25.md) · [MMIO](v3d-p3.md) · [QEMU](../ports/qemu/README.md)
 
-P4 estimates the cost of each dispatch in integer cycles. **The parameters are uncalibrated.** Use the model to study locality, contention and dependencies under explicit assumptions. The ordinary functional path stays enabled by default. In timed MMIO mode, virtual time controls when DMA writes can drain and when the device can signal completion.
+The timing model estimates the cost of each dispatch in integer cycles. **The parameters are uncalibrated.** Use the model to study locality, contention and dependencies under explicit assumptions. The ordinary functional path stays enabled by default. In timed MMIO mode, virtual time controls when DMA writes can drain and when the device can signal completion.
 
 ## Try a cold and a warm run
 
-Start in the repository root. Choose new paths for report files. The bundled programs and capture need no SDK.
+Use the [default build](../README.md#quickstart) from the repository root and new report paths. Only the short JSON reader below needs Python 3.
 
 ```sh
-b=build-p4-core-release
-cmake -S . -B "$b" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$b"
+b=build-release
 ctest --test-dir "$b" -R 'timing|packets' --output-on-failure
 "$b/tests/mmio_c11" examples/v3d/lanes.bin --timing
 "$b/gemu" diff examples/p2/pi.gemutrace --timing "$b/pair-p4.jsonl" \
   --timing-repeat 2 --timing-set keep_cache=1 --profile "$b/pair-p25.jsonl"
+python3 -c 'import json,sys
+for row in map(json.loads, open(sys.argv[1])):
+    print(row["repetition"], row["cycles"], row["l1"]["misses"])' "$b/pair-p4.jsonl"
+```
+
+Look for `1 15656 189` and `2 3371 0`. Retaining tags eliminates cold misses for this input. The reported cycles change while the functional result stays the same. Try changing the workload next.
+
+```sh
+b=build-release
 "$b/gemu" v3d run examples/v3d/kernels.v3d --entry matrix_bias --check gemm \
   --size 17 --timing "$b/matrix-p4.jsonl"
 "$b/gemu" v3d run examples/v3d/lanes.bin --uniform 0x1004 --buffer 0x1004:16 \
@@ -33,12 +40,14 @@ The aligned C11 example finishes at cycle 114. A write-allocate miss reads the l
 
 ### Read the JSONL
 
-`v3d run`, `replay` and `diff` accept `--timing NEW_JSONL`. One row per successful execution includes model version, full config, schedule, entry, dispatch and repetition indices starting at one, waves and counters. `--timing-repeat N` runs each dispatch 1–1,000 times from identical input bytes. Only the last repetition feeds subsequent passes, text tracing, dumps and [P2.5](v3d-p25.md) outputs. Each repeat uses the same remaining instruction limit. With `keep_cache=1` tags and dirty bits persist even across passes using the same virtual addresses. A failed execution produces no completed row. A later output comparison can still fail.
+`v3d run`, `replay` and `diff` accept `--timing NEW_JSONL`. One row per successful execution includes model version, full config, schedule, entry, dispatch and repetition indices starting at one, waves and counters. `--timing-repeat N` runs each dispatch 1–1,000 times from identical input bytes. Only the last repetition feeds subsequent passes, text tracing, dumps and [profile](v3d-p25.md) outputs. Each repeat uses the same remaining instruction limit. With `keep_cache=1` tags and dirty bits persist even across passes using the same virtual addresses. A failed execution produces no completed row. A later output comparison can still fail.
 
 - `cycles` equals `issue_cycles` plus the five disjoint `stall_*` counters. `bottleneck` names the largest component, with ties resolved in order of issue, dependency, pipeline, memory, barrier and drain. This attribution describes the current run. Change one setting and rerun to test a proposed improvement.
 - `loads`, `stores` and `atomics` count aligned 4-byte words as in P2.5. `logical_bytes` counts a read-modify-write once. `shared_words` is a subset. `packets` counts TMUA/TMUAU requests and scalar UNIFA reads. `transactions` counts global L1 probes after coalescing. `transaction_bytes` multiplies probes by line size, a coverage measure that includes hits.
 - Each cache reports hits, misses, merged requests, evictions and dirty writebacks. Hit rate is hits divided by all probes, zero without probes. A reference to an outstanding fill merges and waits for it. L2 reads are L1 fills and L2 writes are L1 writebacks. DRAM reads and writes count external fills and dirty L2 evictions. Observed model bandwidth divides their total bytes by job cycles.
 - `dram_busy_cycles` counts occupied data beats. `dram_queue_cycles` sums all request delays before data transfer excluding intrinsic latency. Queues can overlap and their sum can exceed the job length. `dram_peak` is peak outstanding requests. `dual_issues` counts words with two active slots and `overlap_issues` counts words issued during another wave's pending memory operation. These are diagnostics. Adding any of them to the cycle breakdown would double count.
+
+If the two runs have the same cold count, check `keep_cache=1` and run both repetitions in the same command. Set `line_bytes` for timing. `--line-size` affects only profiling.
 
 ## Assumptions and settings
 
@@ -74,6 +83,7 @@ The model omits instruction and ordinary uniform traffic, page walks, bank and r
 The [C++20 session](../include/gemu/timing.hpp) accepts a bound program via `Timing::run` or a dispatch via `Timing::replay`. Invalid settings and execution faults throw. Failure clears timing state. Serialize calls and reset before reusing addresses for an unrelated workload.
 
 ```cpp
+#include <array>
 #include <gemu/timing.hpp>
 
 auto measure(const gemu::v3d::Dispatch &job) {

@@ -2,20 +2,27 @@
 
 [文档索引](README.zh-CN.md) · [English](v3d-p4.md) · [性能分析](v3d-p25.zh-CN.md) · [MMIO](v3d-p3.zh-CN.md) · [QEMU](../ports/qemu/README.zh-CN.md)
 
-P4 用整数周期估算每次派发的成本。**参数未经真机校准。** 可以在给定假设下研究局部性、资源争用与依赖。默认仍走原有功能模拟路径。MMIO 启用时序后，虚拟时间决定 DMA 写入何时可以提交、设备何时可以报告完成。
+时序模型用整数周期估算每次派发的成本。**参数未经真机校准。** 可以在给定假设下研究局部性、资源争用与依赖。默认仍走原有功能模拟路径。MMIO 启用时序后，虚拟时间决定 DMA 写入何时可以提交、设备何时可以报告完成。
 
 ## 运行一次冷缓存和一次暖缓存
 
-从仓库根目录运行，为各报告选择新路径。随附的程序和捕获文件无需 SDK。
+按[快速开始](../README.zh-CN.md#快速开始)完成构建，从仓库根目录执行，报告文件请使用新路径。只有下方读取 JSON 的命令需要 Python 3。
 
 ```sh
-b=build-p4-core-release
-cmake -S . -B "$b" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$b"
+b=build-release
 ctest --test-dir "$b" -R 'timing|packets' --output-on-failure
 "$b/tests/mmio_c11" examples/v3d/lanes.bin --timing
 "$b/gemu" diff examples/p2/pi.gemutrace --timing "$b/pair-p4.jsonl" \
   --timing-repeat 2 --timing-set keep_cache=1 --profile "$b/pair-p25.jsonl"
+python3 -c 'import json,sys
+for row in map(json.loads, open(sys.argv[1])):
+    print(row["repetition"], row["cycles"], row["l1"]["misses"])' "$b/pair-p4.jsonl"
+```
+
+预期看到 `1 15656 189` 和 `2 3371 0`。对这组输入，保留缓存标签消除了冷未命中。模拟周期改变，功能结果相同。接下来更换工作负载。
+
+```sh
+b=build-release
 "$b/gemu" v3d run examples/v3d/kernels.v3d --entry matrix_bias --check gemm \
   --size 17 --timing "$b/matrix-p4.jsonl"
 "$b/gemu" v3d run examples/v3d/lanes.bin --uniform 0x1004 --buffer 0x1004:16 \
@@ -33,12 +40,14 @@ ctest --test-dir "$b" -R 'timing|packets' --output-on-failure
 
 ### 解读 JSONL
 
-`v3d run`、`replay` 和 `diff` 均支持 `--timing NEW_JSONL`。每次成功执行写一行，含模型版本、完整配置、调度、入口、从 1 开始的派发及重复序号、波数和计数器。`--timing-repeat N` 用相同初始字节重复执行每个作业 1 至 1000 次。只有最后一次向后续轮次、文本跟踪、输出转储及 [P2.5](v3d-p25.zh-CN.md) 统计提供结果。各次使用相同的剩余指令上限。`keep_cache=1` 时，以同一虚拟地址执行的后续轮次也会继承标签和脏位。执行失败不会写完成记录。执行成功后的输出对比仍可能发现差异。
+`v3d run`、`replay` 和 `diff` 均支持 `--timing NEW_JSONL`。每次成功执行写一行，含模型版本、完整配置、调度、入口、从 1 开始的派发及重复序号、波数和计数器。`--timing-repeat N` 用相同初始字节重复执行每个作业 1 至 1000 次。只有最后一次向后续轮次、文本跟踪、输出转储及 [性能分析](v3d-p25.zh-CN.md) 统计提供结果。各次使用相同的剩余指令上限。`keep_cache=1` 时，以同一虚拟地址执行的后续轮次也会继承标签和脏位。执行失败不会写完成记录。执行成功后的输出对比仍可能发现差异。
 
 - `cycles` 等于 `issue_cycles` 与五项互斥的 `stall_*` 之和。`bottleneck` 取占比最大的项，并列时按发射、依赖、流水线、访存、屏障、排空的顺序选取。归因只解释当前运行。可单独改变一项配置再运行，验证改进假设。
 - `loads`、`stores`、`atomics` 按 P2.5 规则统计访问的 4 字节对齐字。`logical_bytes` 对一次原子读改写只计一次。`shared_words` 为其中的组内私有访问。`packets` 统计 TMUA/TMUAU 请求和标量 UNIFA 读取。`transactions` 是合并后对全局地址的 L1 探测次数。`transaction_bytes` 将探测次数乘以行宽，表示包含命中的缓存行覆盖量。
 - 每级分别报告命中、未命中、合并、替换和脏行写回。命中率等于命中数除以全部探测数，无探测时取零。访问尚在填充的缓存行会合并请求并等待。L2 读取对应 L1 填充，L2 写入对应 L1 写回。DRAM 统计外部填充和 L2 脏行替换。模型带宽为外部读写总字节除以作业周期。
 - `dram_busy_cycles` 统计数据总线占用周期。`dram_queue_cycles` 累加各请求在传输之前扣除固有延迟的等待时间。等待允许重叠，总和可能超过作业周期。`dram_peak` 是最大在途请求数。`dual_issues` 统计两个槽位都有活动通道的指令字，`overlap_issues` 统计另一个波有在途访存时发射的指令字。以上仅供诊断，计入总周期会造成重复计算。
+
+若两轮冷未命中数相同，请核对 `keep_cache=1`，确保在同一条命令中重复运行。时序行宽用 `line_bytes` 设置，`--line-size` 仅影响统计。
 
 ## 模型假设与参数
 
@@ -74,6 +83,7 @@ ctest --test-dir "$b" -R 'timing|packets' --output-on-failure
 [C++20 会话](../include/gemu/timing.hpp)通过 `Timing::run` 接收绑定后的程序，通过 `Timing::replay` 接收派发。无效配置或执行故障抛出异常，失败会清空时序状态。同一会话串行调用。若无关工作负载复用相同地址，应先复位。
 
 ```cpp
+#include <array>
 #include <gemu/timing.hpp>
 
 auto measure(const gemu::v3d::Dispatch &job) {

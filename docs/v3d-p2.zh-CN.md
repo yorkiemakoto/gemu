@@ -6,15 +6,12 @@
 
 ## 离线回放
 
-在仓库根目录运行。可选的独立校验需要 Python 3.8+。
+按[快速开始](../README.zh-CN.md#快速开始)构建后，在仓库根目录执行。只有最后一条命令需要 Python 3.8+。前两条使用随附捕获，无需 SDK 或 SSH 连接。
 
 ```sh
-cmake -S . -B build-p2-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-p2-release
-ctest --test-dir build-p2-release --output-on-failure
-./build-p2-release/gemu replay examples/p2/pi.gemutrace
-./build-p2-release/gemu diff examples/p2/pi.gemutrace --trace 2>build-p2-release/dispatch.log
-python3 examples/p2/verify.py ./build-p2-release/gemu
+./build-release/gemu replay examples/p2/pi.gemutrace
+./build-release/gemu diff examples/p2/pi.gemutrace --trace 2>build-release/dispatch.log
+python3 examples/p2/verify.py ./build-release/gemu
 ```
 
 ```text
@@ -31,11 +28,19 @@ mismatch bo=2 index=997 expected=0x41560001 actual=0x41560000
 last GEMU writer thread=997 group=7 wave=6 lane=5 pc=25 word=0x3808318c3803f00c store address=0x40004f94 value=0x41560000
 ```
 
+校验脚本自身应退出 0，末行显示 `negative_exit=2 replay_unchanged=yes original_unchanged=yes`。排查自己的差异时，可[核对写入者和映射](debugging.zh-CN.md#捕获记录)。
+
 PC 是从零开始的 QPU 指令序号。线程号按线性组序（X 最快）与组内索引计算。诊断时以相同提交再次执行，监视差异地址，定位最后一次 GEMU 写入。若该字从未写入，会明确报告。事件来自解释器，板端捕获层无法观测通道或 PC。
 
 ## 设备与队列（P2.1）
 
-接口见 [device.h](../include/gemu/device.h)，完整客户端见 [C11 测试](../tests/device.c)。用 C++ 链接器链接 `gemu_lib`。[device.cpp](../src/v3d/device.cpp) 调用与 P1 相同的 [QPU 解释器](../src/v3d/execute.cpp)。
+接口见 [device.h](../include/gemu/device.h)，完整客户端见 [C11 测试](../tests/device.c)。用 C++ 链接器链接 `gemu_lib`。[device.cpp](../src/v3d/device.cpp) 调用与独立执行相同的 [QPU 解释器](../src/v3d/execute.cpp)。
+
+缓冲区对象（BO）保存 GPU 可见的字节。计算着色器派发（CSD）描述作业。接入前先试运行队列客户端，成功时退出 0。
+
+```sh
+./build-release/tests/device_c11 examples/v3d/lanes.bin
+```
 
 1. 将 `gemu_v3d_device()` 传给 `gemu_v3d_create`。每个上下文独享 32 位地址空间、256 MiB BO 预算和先进先出队列。同一上下文上的调用需串行化。
 2. `gemu_bo_alloc` 接收非零字节地址、长度与 GPU 读写执行权限。地址和长度均须为 4 的倍数。BO 初始清零。映射后由主机独占，在释放或提交前解除映射，此后指针失效。代码需要执行权限，uniform 需要读权限，TMU 访存检查权限与边界。
@@ -78,6 +83,8 @@ PC 是从零开始的 QPU 指令序号。线程号按线性组序（X 最快）�
 
 [示例](../examples/p2/capture.c) 从 [kernels.v3d](../examples/v3d/kernels.v3d) 上传 [pair_add](../examples/v3d/kernels.cu) 的 1012 字节 GPD3 数据，编译流程见 [kudacc 复现](v3d-p1.zh-CN.md#样本与复现)。可复用的 [trace_dispatch](../examples/p2/g2d_trace.h) 接收上传所用镜像、入口、同步 CL 请求、标量视图，以及带逻辑基址和权限的去重共享内存段。调用者须提供与上传和派发一致的数据。它会记录完整内存段，请仅使用合成或可分享的数据。上传和派发直接调用 libg2dclient，未链接 CPU 算子或 KUDA 模拟器。返回非零即失败。该路径的 CL_DISPATCH 同步完成，额外的 CL_FINISH 在部分实现中为空操作。
 
+### 准备板端工具
+
 在 macOS 上准备 AArch64 裸机 GNU 工具（`aarch64-elf-gcc` 与 binutils）、make、OpenSSH 和常用 shell 工具。将 `EWOKOS` 设为含提交 `eaf3e9feac1b2521d320e4f9edb3dc04fc890a9b` 的本地仓库绝对路径。其 hardwares 子模块或 `HARDWARES` 指定的 Git 仓库须包含 `27a13c018caadb03ac4658a2bd33cbd76ed882cd`。构建在本地构建目录中使用独立归档。板端需有兼容的 g2dd ABI。`PI_HOST` 指向获授权的板卡，`PI_ALIAS` 为已有的受信主机密钥别名。可选变量 `PI_USER` 与 `PI_SSH_CONFIG` 指定登录用户和 OpenSSH 配置。运行前导出这些环境变量。
 
 ```sh
@@ -88,9 +95,11 @@ bash examples/p2/capture.sh
 [脚本](../examples/p2/capture.sh) 强制严格核验主机密钥，核对镜像和传输文件，只删除本次创建的板端临时文件。它会在 `build-board` 下新建本次本地目录并打印路径。将 `RUN` 设为该路径后执行对比。
 
 ```sh
-python3 examples/p2/verify.py ./build-p2-release/gemu "$RUN/pi.gemutrace"
+python3 examples/p2/verify.py ./build-release/gemu "$RUN/pi.gemutrace"
 cmp examples/p2/pi.gemutrace "$RUN/pi.gemutrace"
 ```
+
+相同的记录会让 `cmp` 静默退出 0。若两份文件不同，请保留原件，先核对镜像摘要、客户端返回码、派发形状和初始保护字，再判断结果差异。来源标签本身无法认证记录。
 
 ### 实测证据
 
@@ -111,4 +120,4 @@ PASS synchronous_dispatch=1 fallback=none
 | 捕获文件 | `c023e4948da69a86a6c87e2aab5602d678bc6225c619cb83f9e6b55b9a4ec043` |
 | 全部 1024 个输出字 | `b7d0b00a9325f3bb7ff54e4af3889478bb2a6fdbb92a4b7e2bc88580378a9622` |
 
-主机将 8 × 128 个调用分为 64 个波次，解释执行 2099 步。尾部始终为 `0xdeadbeef`。[队列测试](../tests/device.c)和[记录测试](../tests/trace.cpp)另覆盖故障、地址复用、别名、15/16/17 尾块与机器码改写。多维派发、屏障、原子操作与 `--reverse` 回放见 [P2.3](v3d-p23.zh-CN.md)。仍不支持超级组打包、G2D 共享内存分配、寄存器溢出暂存、任意内嵌指针与完整运行时集成。可选的回放时序见 [P4](v3d-p4.zh-CN.md)。
+主机将 8 × 128 个调用分为 64 个波次，解释执行 2099 步。尾部始终为 `0xdeadbeef`。[队列测试](../tests/device.c)和[记录测试](../tests/trace.cpp)另覆盖故障、地址复用、别名、15/16/17 尾块与机器码改写。多维派发、屏障、原子操作与 `--reverse` 回放见 [工作组验证](v3d-p23.zh-CN.md)。仍不支持超级组打包、G2D 共享内存分配、寄存器溢出暂存、任意内嵌指针。运行应用另见[宿主 KUDA 移植](v3d-p24.zh-CN.md)。可选的回放时序见 [时序模型](v3d-p4.zh-CN.md)。

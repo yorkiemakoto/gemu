@@ -2,20 +2,22 @@
 
 [Documentation](README.md) · [简体中文](architecture.zh-CN.md) · [Library API](api.md)
 
-Both backends execute on the CPU, one workgroup at a time. A **wave** is one vector of 16 lanes sharing a program counter (PC). A **step** counts one executed instruction word for one wave, including a dual-issue word. A **pass** is one CLI dispatch. The CLI sums counters across passes and carries the remaining step budget into the next dispatch.
+Both backends execute on the CPU, one workgroup at a time. A **wave** is one vector of 16 lanes sharing a program counter (PC). A **step** counts one executed instruction word for one wave, including a dual-issue word. A **pass** is one dispatch from a CLI `run` command. The CLI sums counters across passes and carries the remaining step budget into the next dispatch.
 
-```text
-V1 text ------> load -> gemu_dispatch -> v1::decode -> execute
+## Which path executes the work?
 
-KFAT / KVD7 --> bind --+
-Raw QPU words ---------+-> Program -> run -> decode -> Group::advance
+| Entry point | Submission and progress | Memory and result |
+| --- | --- | --- |
+| [V1 text](isa.md) | `gemu_dispatch` → V1 decode → synchronous interpreter | Three slots in a host context. CLI compares integer results |
+| [Raw QPU or image](v3d-p1.md) | Raw words or `bind` → `Program` → `run` | Borrowed buffers at 32-bit GPU addresses. Optional CPU check |
+| [Capture](v3d-p2.md) | Parse → relocate → `bind_cl` → submit compute shader dispatch (CSD) → wait | Queue retains buffer objects (BOs). `diff` checks writable bytes after execution |
+| [Host KUDA](v3d-p24.md) | Application → runtime → shared-memory transport → CSD queue and fence | Copies live buffers through BOs. A dispatch returns synchronously |
+| [MMIO](v3d-p3.md) | Driver writes CFG0 → host steps or advances the device → IRQ | GPU page table → DMA callbacks into guest RAM. [QEMU](../ports/qemu/README.md) supplies the virtual machine |
+| [Physical Pi 5](v3d-p2.md#capture-on-an-authorized-ewokos-pi-5) | Client → EwokOS G2D service → board driver → GPU | The client records requests and readbacks. Replay reconstructs the dispatch on the host |
 
-.gemutrace -> bind_cl -> BOs + CSD -> submit -> wait -> decode -> Group::advance
+The four V3D host paths share the [QPU scheduler](../src/v3d/execute.cpp). Only the physical board executes on silicon. The choice of front end changes what can be observed. A G2D capture contains no hardware PCs or IRQ timestamps.
 
-MMIO -> CFG0 snapshot -> step -> Group::advance -> GPU MMU -> guest DMA
-```
-
-The two ISAs use 64-bit words and different encodings. They share checked memory and C error handling. The CLI chooses the backend explicitly and owns input generation, repeated dispatch and reference checks.
+The V1 and V3D instruction sets use 64-bit words and different encodings. They share checked memory and C error handling. The CLI chooses the backend explicitly and owns input generation, repeated dispatch and reference checks.
 
 ## GPUEMU-V1
 
@@ -29,15 +31,15 @@ For [reduce_sum](../examples/reduce_sum) with 17 threads, the first two groups w
 ## V3D 7.1
 
 1. [The CLI](../cli/v3d.cpp) reads raw QPU words or selects an exact image entry. [The binder](../src/v3d/image.cpp) validates the container, expands uniforms and sets the group count and local size. Disassembly uses `extract` and decodes words individually without running them.
-2. [Run](../src/v3d/execute.cpp) maps borrowed buffers, checks the dispatch shape and [decodes](../src/v3d/decode.cpp) all selected words. The [P2.3 scheduler](v3d-p23.md) interleaves `ceil(local_size / 16)` waves per group. Each wave resets registers, predicates, the uniform cursor and TMU queues. The program must guard threads beyond the logical input size.
+2. [Run](../src/v3d/execute.cpp) maps borrowed buffers, checks the dispatch shape and [decodes](../src/v3d/decode.cpp) all selected words. The [workgroup scheduler](v3d-p23.md) interleaves `ceil(local_size / 16)` waves per group. Each wave resets registers, predicates, the uniform cursor and TMU queues. The program must guard threads beyond the logical input size.
 3. Both ALU slots read the old state. Signal inputs are fetched before the ADD and MUL slots commit, followed by signal writeback. Relative branches have three delay slots. Thread termination has two. See the [support matrix](v3d-p1.md) for restrictions.
 4. A raw or manually bound run prints mapped words and `OK`. With `--check` the CLI supplies a known argument layout, executes the kernel and compares all outputs. `chunk_sum` assigns up to 16 inputs to **one invocation**. With local size 128, all three default passes fit in one group each, giving 24 waves in total.
 
-The [P2 device path](v3d-p2.md) queues mappings. At fence wait the device fetches code and uniforms from retained BOs and calls the same QPU interpreter.
+The [device queue](v3d-p2.md) retains mappings at submission. At fence wait the device fetches code and uniforms from retained BOs and calls the same QPU interpreter.
 
-[P3](v3d-p3.md) shares CSD decoding and the workgroup scheduler. CFG0 snapshots registers. Each step resumes the current group, wave, issue quantum and pending TMU stores, fetching instructions and uniforms on demand through the page table. Only the last successful DMA write permits a completion interrupt. Reset drops pending stores and invalidates the scheduling token.
+[The MMIO path](v3d-p3.md) shares CSD decoding and the workgroup scheduler. CFG0 snapshots registers. Each step resumes the current group, wave, issue quantum and pending TMU stores, fetching instructions and uniforms on demand through the page table. Only the last successful DMA write permits a completion interrupt. Reset drops pending stores and invalidates the scheduling token.
 
-[P4](v3d-p4.md) optionally schedules issue and retirement using the same decoded operands, masks and TMU addresses. A per-wave scoreboard shares cache tags and a DRAM bus across the resident group. Virtual-time MMIO holds pending effects until due and completes only after the last modeled cycle.
+[Optional timing](v3d-p4.md) schedules issue and retirement using the same decoded operands, masks and TMU addresses. Readiness is tracked per wave. The resident group shares cache tags and a DRAM bus. Virtual-time MMIO holds pending effects until due and completes only after the last modeled cycle.
 
 ## Fault boundary
 

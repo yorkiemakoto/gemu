@@ -4,6 +4,8 @@
 
 Use `-machine virt-11.1,accel=tcg,gic-version=3,gemu-v3d=on` and add `-global gemu-v3d.timing=on` to the [guest command](README.md#rebuild-and-run-the-guest). Omitting the global option retains functional stepping. The machine switch still controls device presence. Both modes use the same MMIO window, MMU, RAM-only DMA and CORE0/HUB lines.
 
+Use [QTest](#reproduce-from-the-repository-root) to check exact virtual deadlines. Use [EwokOS](#ewokos-v5-checks) to check delivery to a blocked guest. The [25 native boots](#fixed-cold-boots-and-wake-evidence) had **21 strict passes and 4 rejections**. The separate [10 instrumented boots](#optional-wake-v5-lock-trace) had **8 strict passes and 2 failures**.
+
 ## Options and clock contract
 
 Set each property with `-global gemu-v3d.NAME=VALUE` before realization. The [device](gemu-v3d.c) takes model defaults and validation from the linked core. No new guest registers are required.
@@ -23,7 +25,7 @@ An accepted CFG0 establishes a token and a `QEMU_CLOCK_VIRTUAL` origin. The firs
 
 ## Reproduce from the repository root
 
-Use a fresh build directory for the P4 machine patch. The [builder](build.sh) records SHA-256 hashes of the PIC library, system executable, timing header, device and patch in `logs/link.sha256`.
+Follow the [build prerequisites](README.md#build-and-run-qtest-from-the-repository-root). If you already built this revision, reuse that directory and skip the build command. The [builder](build.sh) records SHA-256 hashes of the PIC library, system executable, timing header, device and patch in `logs/link.sha256`.
 
 ```sh
 Q=build-p4-qemu
@@ -52,6 +54,8 @@ The [packet cases](../../tests/mmio.cpp) target one word. All 16 writes become v
 
 Use the existing v5 directories or follow the [guest build instructions](README.md#rebuild-and-run-the-guest). Set `G` to their parent. The scripts run private snapshots, compare kernel and disk hashes before and after, and put logs under `$Q/logs`. Keep traces private.
 
+Run both modes individually. The function stops at the first failed profile within each mode. For full counts including failures, use the fixed series below.
+
 ```sh
 G="$Q/ewokos"
 python3 -B ports/qemu/guest/check.py "$G"
@@ -64,7 +68,8 @@ check_v5() {
     python3 -B ports/qemu/accept.py "$G/masked-v5" --build "$Q" --test kuda-masked "$@" &&
     python3 -B ports/qemu/accept.py "$G/second-v5" --build "$Q" --test kuda-second "$@"
 }
-check_v5 && check_v5 --timing
+check_v5
+check_v5 --timing
 python3 -B ports/qemu/accept.py "$G/native-v5" --build "$Q" --test pair --timing --clock-mhz 333 --budget 1
 ```
 
@@ -88,7 +93,11 @@ The [verifier](timing.py) compares each timed job with standalone `gemu diff --t
 
 ```sh
 python3 -B ports/qemu/stability.py "$G/native-v5" --build "$Q" --compare-serial --p3-build build-p4-qemu-p3
-S="$Q/logs/series-REPLACE_WITH_PRINTED_SUFFIX"
+```
+
+Set `S` to the printed series directory, then audit the complete plan even after a nonzero exit.
+
+```sh
 python3 -B ports/qemu/audit.py --series "$S" --build "$Q" > "$S/audit.jsonl"
 ```
 
@@ -118,7 +127,11 @@ G="$Q/ewokos"
 ./ports/qemu/guest/wake.sh "$G/native-v5" "$Q/wake"
 python3 -B ports/qemu/wake_test.py -v
 python3 -B ports/qemu/stability.py "$Q/wake/wake-v5" --build "$Q" --wake-probe
-S="$Q/logs/series-REPLACE_WITH_PRINTED_SUFFIX"
+```
+
+Set `S` to the printed series directory, then audit the complete plan even after a nonzero exit.
+
+```sh
 python3 -B ports/qemu/audit.py --series "$S" --build "$Q" > "$S/audit.jsonl"
 ```
 

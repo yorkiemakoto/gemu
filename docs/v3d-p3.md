@@ -2,17 +2,17 @@
 
 [Documentation](README.md) · [简体中文](v3d-p3.zh-CN.md) · [C ABI](api.md) · [Validation](validation.md)
 
-P3.1 adds the [bus and register interface](../include/gemu/mmio.h). P3.2 walks [guest page tables](../src/v3d/mmu.cpp). P3.3 runs one [compute dispatch](../src/v3d/mmio.cpp) at a time on the [existing QPU scheduler](../src/v3d/execute.cpp). The library has no dependency on QEMU.
+Use [the C11 bus interface](../include/gemu/mmio.h) to run one [compute job](../src/v3d/mmio.cpp) at a time. Supply RAM, DMA and interrupt callbacks. The [MMU](../src/v3d/mmu.cpp) walks the supplied page tables and the [QPU scheduler](../src/v3d/execute.cpp) resumes work between calls. No QEMU installation is required.
 
 ## Run from the repository root
 
+Use the [default Release build](../README.md#quickstart). The last command deliberately revokes access to a page. Both contained faults should pass.
+
 ```sh
-cmake -S . -B build-p3-default-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-p3-default-release
-ctest --test-dir build-p3-default-release -R mmio --output-on-failure
-./build-p3-default-release/tests/mmio_c11 examples/v3d/lanes.bin
-./build-p3-default-release/tests/mmio_unit pair_add examples/p2/pi.gemutrace
-./build-p3-default-release/tests/mmio_unit pages examples/p2/pi.gemutrace
+ctest --test-dir build-release -R mmio --output-on-failure
+./build-release/tests/mmio_c11 examples/v3d/lanes.bin
+./build-release/tests/mmio_unit pair_add examples/p2/pi.gemutrace
+./build-release/tests/mmio_unit pages examples/p2/pi.gemutrace
 ```
 
 ```text
@@ -60,6 +60,10 @@ Only aligned little-endian 32-bit accesses are accepted in the [driver's 0x40000
 2. Write table and illegal-page PFNs, CTL `060d0c01`, MMUC 1 then 3, then set CTL bit 2 by read-modify-write. With MMUC enabled the model caches positive translations. Flush and TLB clear both discard them. Invalidate after idle remaps. Translation, invalid-page checking and both invalid/write aborts are required. PTE and data bus failures stop the job and report host errors. Only modeled MMU faults with INT enabled latch HUB status.
 3. [Flush](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L1930-L1979) expanded uniforms, scalar staging and the SSBO range, clear stale DONE and unmask CORE0. Write [CFG1–7 then CFG0 once](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L1983-L2036). CFG0–2 contain XYZ group counts [31:16], zero offsets. CFG3 holds local size [7:0] (0 means 256), one group [11:8], batches minus one [19:12] and zero or the exact last supergroup [25:20]. This driver defaults to [the latter](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L1556-L1566), giving `00707180` for eight groups of 128. CFG4 is **64 batches** on revision 10. CFG5 contains an eight-byte aligned code VA plus NaN propagation, single-segment and threading bits 2/1/0. CFG6 is the aligned uniform VA. CFG7 is zero.
 4. Each accepted CFG0 starts a distinct submission. Writes to staging CFG1–7 cannot alter it. Busy CFG0 and MMU reconfiguration fail. Code and uniforms have no length registers. Fetch on demand, bounded by 65,536 instruction slots, 16,384 uniform words and ten million issued instructions. Preserve wave state between steps. Successful DMA stores precede DONE. Faults discard pending packets and preserve committed writes. [Acknowledge DONE, mask and clean output](https://github.com/MisaZhu/ewokos.hardwares/blob/1229431940b49153f078760d7c0d7958a06dd439/raspi5/system/libs/videocore/src/v3d_g2d.c#L2159-L2199). Real hardware may need this drain after notification. GEMU guarantees writeback before IRQ.
+
+### If the job appears stuck
+
+Check the submission token and device state first. Reads never advance the queue. For a completed job with no interrupt, inspect raw DONE and the mask separately. For a HUB fault, inspect the failing VA, PTE and write permission, then clear both fault latches before retrying.
 
 ## SysBus integration point
 

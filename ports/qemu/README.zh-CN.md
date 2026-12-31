@@ -6,6 +6,16 @@
 
 设备存在时，默认仍使用功能步进。增加 `-global gemu-v3d.timing=on` 可启用 [P4 模型、虚拟时钟检查与 EwokOS 对照](timing.zh-CN.md)。脚本现默认使用 `build-p4-qemu`，使新跟踪补丁和日志与 P3 构建隔离。可直接复用原 v5 镜像。
 
+## 选择测试层次
+
+| 目标 | 所需输入 | 验证内容 |
+| --- | --- | --- |
+| [脱离 QEMU 验证 MMIO](../../docs/v3d-p3.zh-CN.md) | 默认 GEMU 构建 | DMA、页面故障和中断回调 |
+| [测试虚拟平台](#在仓库根目录构建和运行-qtest) | 打过补丁的 QEMU 11.1.4 | 无需客体系统，检查设备树、GIC 线路和虚拟时间期限 |
+| [检查客体完成情况](#重建和运行客体) | QEMU 和 v5 镜像 | 客体读回、中断应答和等待者唤醒 |
+
+评估客体运行结果前，请先查看[已知冷启动问题](timing.zh-CN.md#固定次数冷启动与唤醒证据)。写回正确仍需确认客体是否被唤醒。
+
 ## 在仓库根目录构建和运行 QTest
 
 已在 Darwin arm64 上验证，使用 Apple Clang 21、CMake 4.5.1、Ninja 1.13.2、Python 3.9.6、QEMU 源码包内的 Meson 1.11.1、GLib 2.90.2、pixman 0.46.4 和 dtc 1.8.1。还需 pkg-config、zlib、libfdt 头文件和库、`fdtget`、Python venv、pip、setuptools、wheel、Bash、curl、shasum、支持 xz 的 tar 及 patch。libfdt 位于非标准目录时设置 `DTC_PREFIX`。使用不含空格的构建路径。尚未复验 Linux。
@@ -15,9 +25,11 @@
 Q=build-p4-qemu
 "$Q/obj/qemu-system-aarch64" --version
 ctest --test-dir "$Q/gemu" --output-on-failure
-python3 -B ports/qemu/qtest.py "$Q/obj/qemu-system-aarch64"
+python3 -B ports/qemu/qtest.py "$Q/obj/qemu-system-aarch64" --logs "$Q/logs"
 python3 -B ports/qemu/qtest_timing.py --build "$Q"
 ```
+
+两个脚本均应退出 0。核对 `bitwise=1003 guards=21` 和 `lanes=114 cycles, stores=16 before IRQ, no early DONE`。若 Unix 套接字路径过长，缩短构建路径，调整相应的 `--logs` 和 `--build`。运行 Python 时不要加 `-O`，以保留断言。
 
 [build.sh](build.sh) 按对应 Homebrew 配方中的 SHA-256 `2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458` 校验 `qemu-11.1.4.tar.xz`。先尝试 download.qemu.org，再尝试 MacPorts distfiles 镜像。已有源码包时可预先放入构建目录。旧版 Python 缺少 tomli 时，pip 仅在构建目录内安装 tomli 2.2.1。脚本构建启用 PIC 的 Release 库，生成私有 pkg-config 配置，在全新源码导出目录中应用补丁、复制设备源码并构建启用 TCG 的 AArch64 系统模拟器。全程不安装到宿主系统。补丁变化后可传入新的构建目录名。`JOBS` 默认为 8。
 
@@ -66,15 +78,22 @@ CONTROL="$G/control"
 NATIVE="$G/native-v5"
 MASKED="$G/masked-v5"
 SECOND="$G/second-v5"
-python3 -B ports/qemu/accept.py "$NATIVE" --test all
-python3 -B ports/qemu/accept.py "$NATIVE" --test pair
-python3 -B ports/qemu/accept.py "$NATIVE" --test kuda
-python3 -B ports/qemu/accept.py "$NATIVE" --test bounds
-python3 -B ports/qemu/accept.py "$MASKED" --test masked
-python3 -B ports/qemu/accept.py "$MASKED" --test kuda-masked
-python3 -B ports/qemu/accept.py "$SECOND" --test kuda-second
-python3 -B ports/qemu/accept.py "$GUI" --test smoke
-python3 -B ports/qemu/accept.py "$CONTROL" --test cpu
+```
+
+### 运行验收测试
+
+请分别执行下列命令。`all` 联合运行两个应用，其他配置包含独立的负对照。通过时末行显示 `PASS unchanged kernel and disk`。请保留每次未通过的运行目录以便排查。
+
+```sh
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test all
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test pair
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test kuda
+python3 -B ports/qemu/accept.py "$NATIVE" --build "$Q" --test bounds
+python3 -B ports/qemu/accept.py "$MASKED" --build "$Q" --test masked
+python3 -B ports/qemu/accept.py "$MASKED" --build "$Q" --test kuda-masked
+python3 -B ports/qemu/accept.py "$SECOND" --build "$Q" --test kuda-second
+python3 -B ports/qemu/accept.py "$GUI" --build "$Q" --test smoke
+python3 -B ports/qemu/accept.py "$CONTROL" --build "$Q" --test cpu
 ```
 
 三种镜像共用内核 `0089a822c452cba4db1ee54e61be1f625917bbeb9c73603d9cf7ee7472f224b8`。下表列出首次交付的实测根盘 SHA-256。重建后 ext3 的 UUID 与时间会改变整盘摘要。
@@ -86,6 +105,8 @@ python3 -B ports/qemu/accept.py "$CONTROL" --test cpu
 | `second-v5` | `f12d0c3486502668b85a678c4ec1c219018498a2b8eee20341e4b32bf0af042d` | 仅第二次提交屏蔽 DONE |
 
 [accept.py](accept.py) 在运行前后校验镜像摘要，在 `$Q/logs` 保存每次[启动](boot.py)的独立目录。`all` 在同一次启动中依次运行 `p35pair` 和 `p35kuda`，并在显式关闭和省略开关两种配置下重复。单独运行 `kuda` 时额外测试设备存在但强制使用 CPU 的情形。每次使用私有快照、禁用网络、两个虚拟 CPU、2 GiB 内存和有时限的串口会话。核查 `command.txt`、`SHA256SUMS`、`serial.log`、`qemu.log` 与 `trace.log`。最后一项包含客体数据，应妥善保管。手工启动时以 `guest` 登录，然后运行 `p35pair`、`cat /dev/log` 和 `devcmd /dev/g2d stat`。结束时仅终止对应的 QEMU 进程。
+
+### 手动启动客体
 
 ```sh
 TMPDIR="$PWD/$Q/tmp" "$Q/obj/qemu-system-aarch64" -L "$Q/qemu-11.1.4/pc-bios" \
@@ -101,10 +122,10 @@ TMPDIR="$PWD/$Q/tmp" "$Q/obj/qemu-system-aarch64" -L "$Q/qemu-11.1.4/pc-bios" \
 单次启动可单独留证。[verify.py](verify.py) 核对证据，[reject.py](reject.py) 通过篡改副本测试旧 ISR 令牌和序号、缺失唤醒或 IAR、漏写 DMA、CPU 回退及插入 latch、busy、CURRENT_CFG 读取的情形。
 
 ```sh
-RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --mode on)
+RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --build "$Q" --mode on)
 python3 -B ports/qemu/verify.py "$RUN"
 python3 -B ports/qemu/reject.py "$RUN"
-RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --test kuda)
+RUN=$(python3 -B ports/qemu/boot.py "$NATIVE" --build "$Q" --test kuda)
 python3 -B ports/qemu/reject.py "$RUN" --test kuda
 ```
 

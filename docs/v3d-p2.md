@@ -6,15 +6,12 @@ The [included record](../examples/p2/pi.gemutrace) contains one real EwokOS comp
 
 ## Replay without a board
 
-Run in the repository root. Python 3.8+ is optional for the independent check.
+Start in the repository root after the [quickstart](../README.md#quickstart). Only the last command needs Python 3.8+. The first two use the bundled capture and require no SDK or SSH access.
 
 ```sh
-cmake -S . -B build-p2-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-p2-release
-ctest --test-dir build-p2-release --output-on-failure
-./build-p2-release/gemu replay examples/p2/pi.gemutrace
-./build-p2-release/gemu diff examples/p2/pi.gemutrace --trace 2>build-p2-release/dispatch.log
-python3 examples/p2/verify.py ./build-p2-release/gemu
+./build-release/gemu replay examples/p2/pi.gemutrace
+./build-release/gemu diff examples/p2/pi.gemutrace --trace 2>build-release/dispatch.log
+python3 examples/p2/verify.py ./build-release/gemu
 ```
 
 ```text
@@ -31,11 +28,19 @@ mismatch bo=2 index=997 expected=0x41560001 actual=0x41560000
 last GEMU writer thread=997 group=7 wave=6 lane=5 pc=25 word=0x3808318c3803f00c store address=0x40004f94 value=0x41560000
 ```
 
+The verifier itself should exit 0 and end with `negative_exit=2 replay_unchanged=yes original_unchanged=yes`. For your own mismatch, [inspect the writer and mapping](debugging.md#captured-dispatches).
+
 PC is a zero-based QPU instruction index. Thread numbers use the linear group index (X fastest) followed by the local index. The diagnostic reruns the same dispatch with a watch on the differing address to find its final GEMU store. An untouched word reports no store. All these events come from the interpreter. The board capture exposes no lane or PC samples.
 
 ## Device and queue (P2.1)
 
-Use [device.h](../include/gemu/device.h) with the [C11 client](../tests/device.c). Link `gemu_lib` with the C++ linker. [device.cpp](../src/v3d/device.cpp) calls the same [QPU engine](../src/v3d/execute.cpp) as P1.
+Use [device.h](../include/gemu/device.h) with the [C11 client](../tests/device.c). Link `gemu_lib` with the C++ linker. [device.cpp](../src/v3d/device.cpp) calls the same [QPU engine](../src/v3d/execute.cpp) as direct QPU execution.
+
+A buffer object (BO) owns GPU-visible bytes. A compute shader dispatch (CSD) describes the job. Try the queue client before integrating it. A successful run returns 0.
+
+```sh
+./build-release/tests/device_c11 examples/v3d/lanes.bin
+```
 
 1. Pass `gemu_v3d_device()` to `gemu_v3d_create`. Each context has an independent 32-bit address space, 256 MiB BO budget and FIFO queue. Serialize calls per context.
 2. `gemu_bo_alloc` takes a nonzero byte VA, size and GPU read/write/execute mask. Both address and size must be multiples of four. BOs start zeroed. Map for exclusive host access and unmap before freeing or submitting. The mapped pointer expires at unmap. Code needs execute access and uniforms need read access. TMU accesses check permissions and bounds.
@@ -78,6 +83,8 @@ In the example, job uniforms are `1003, 128`. The first input starts at offset 4
 
 The [sample](../examples/p2/capture.c) uploads the 1,012-byte GPD3 blob of [pair_add](../examples/v3d/kernels.cu) from [kernels.v3d](../examples/v3d/kernels.v3d). See [kudacc reproduction](v3d-p1.md#fixtures-and-reproduction). The reusable [trace_dispatch helper](../examples/p2/g2d_trace.h) accepts the uploaded image, entry, synchronous CL request, scalar view and unique SHM segments with logical bases and permissions. Supply the same data used for program upload and dispatch. It snapshots the full segments, so use only synthetic or shareable data. Upload and dispatch go directly through libg2dclient. No CPU kernel or KUDA simulator is linked. A nonzero reply fails the run. CL_DISPATCH is synchronous on this route. CL_FINISH is an extra check and may be a no-op.
 
+### Prepare the board tools
+
 On macOS install the AArch64 bare-metal GNU tools (`aarch64-elf-gcc` and binutils), make, OpenSSH and standard shell utilities. Set `EWOKOS` to an absolute local checkout containing commit `eaf3e9feac1b2521d320e4f9edb3dc04fc890a9b`. Its hardwares submodule or `HARDWARES` Git directory must contain `27a13c018caadb03ac4658a2bd33cbd76ed882cd`. The build uses private archives under the build directory. Use a compatible g2dd ABI. Set `PI_HOST` to the authorized board and `PI_ALIAS` to the existing trusted host-key alias. Optional `PI_USER` and `PI_SSH_CONFIG` select the login and OpenSSH config. Export these variables before running.
 
 ```sh
@@ -88,9 +95,11 @@ bash examples/p2/capture.sh
 The [script](../examples/p2/capture.sh) requires strict host-key checking, verifies the image and transfers, and removes only its temporary board files. It prints a new local run directory under `build-board`. Set `RUN` to that directory and run the comparison.
 
 ```sh
-python3 examples/p2/verify.py ./build-p2-release/gemu "$RUN/pi.gemutrace"
+python3 examples/p2/verify.py ./build-release/gemu "$RUN/pi.gemutrace"
 cmp examples/p2/pi.gemutrace "$RUN/pi.gemutrace"
 ```
+
+An identical capture makes `cmp` exit 0 silently. If it differs, retain both files. Check the image digest, client return codes, geometry and initial guards before interpreting an output difference. The source tag alone cannot authenticate a capture.
 
 ### Measured evidence
 
@@ -111,4 +120,4 @@ PASS synchronous_dispatch=1 fallback=none
 | Captured file | `c023e4948da69a86a6c87e2aab5602d678bc6225c619cb83f9e6b55b9a4ec043` |
 | All 1,024 output words | `b7d0b00a9325f3bb7ff54e4af3889478bb2a6fdbb92a4b7e2bc88580378a9622` |
 
-The host executed 8 × 128 invocations as 64 waves, with 2,099 interpreter steps. The tail remained `0xdeadbeef`. The [queue](../tests/device.c) and [trace](../tests/trace.cpp) tests also cover failures, address reuse, aliases, 15/16/17 tails and changed machine code. See [P2.3](v3d-p23.md) for multidimensional grids, barriers, atomics and `--reverse` replay. Packed supergroups, G2D shared allocation, spills, arbitrary embedded pointers and full runtime integration remain unsupported. For optional replay timing see [P4](v3d-p4.md).
+The host executed 8 × 128 invocations as 64 waves, with 2,099 interpreter steps. The tail remained `0xdeadbeef`. The [queue](../tests/device.c) and [trace](../tests/trace.cpp) tests also cover failures, address reuse, aliases, 15/16/17 tails and changed machine code. See [workgroup checks](v3d-p23.md) for multidimensional grids, barriers, atomics and `--reverse` replay. Packed supergroups, G2D shared allocation, spills and arbitrary embedded pointers remain unsupported on this capture path. See the separate [host KUDA port](v3d-p24.md) for live applications. For optional replay timing see [the timing model](v3d-p4.md).

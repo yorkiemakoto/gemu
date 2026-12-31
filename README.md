@@ -1,84 +1,86 @@
-# GEMU
+<p align="center">
+  <img src="docs/gemu.svg" alt="GEMU · V3D 7.1 · 11 of 16 lanes write a result" width="100%">
+</p>
 
-English · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [GitHub](https://github.com/yorkiemakoto/gemu)
+<a name="gemu"></a>
+<h1 align="center">Run V3D on your CPU</h1>
 
-GEMU runs SIMD16 compute programs on a CPU. Use it to test small kernels against a CPU reference, inspect QPU instructions and reproduce memory faults without a GPU.
+<p align="center">
+  GEMU emulates V3D 7.1 compute kernels, replays Pi 5 captures, and traces SIMD16 lanes.
+</p>
 
-| Backend | Input | Interface |
-| --- | --- | --- |
-| [GPUEMU-V1 (P0)](docs/isa.md) | Experimental 64-bit instructions in hex text, unsigned 32-bit arithmetic | `gemu run` · [C11 ABI](include/gemu/gemu.h) |
-| [V3D 7.1 (P1)](docs/v3d-p1.md) | A subset of native QPU integer and FP32 instructions, raw or in kudacc KFAT/KVD7 images | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
-| [V3D 7.1 (P2.1 / P2.2)](docs/v3d-p2.md) | Ordered CSD queue, buffer objects, fences and EwokOS captures | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
-| [V3D 7.1 (P2.3)](docs/v3d-p23.md) | Multi-wave groups, barriers, integer atomics and 3D grids | `gemu diff examples/p23/exchange.gemutrace` |
-| [KUDA Runtime (P2.4)](docs/v3d-p24.md) | EwokOS KUDA applications, raspi5 BSP and V3D compute queue | `KUDA_DEVICE=gemu` · optional CMake target `gemu::kuda` |
-| [Differential testing and profiling (P2.5)](docs/v3d-p25.md) | Pi 5 KUDA, native GEMU, replay and CPU reference | `examples/p25/batch.py` · `--profile` · `--events` |
-| [V3D 7.1 MMIO (P3.1–P3.3)](docs/v3d-p3.md) | Guest RAM, 4 KiB GPU pages, stepped CSD execution and level IRQs | [C11 ABI](include/gemu/mmio.h) · [example](examples/p3/lanes.c) |
-| [QEMU virt and EwokOS (P3.4–P3.6)](ports/qemu/README.md) | Optional in-process SysBus device, QTest and guest IRQ checks | [Build](ports/qemu/build.sh) · [QTest](ports/qemu/qtest.py) · [Guest tests](ports/qemu/accept.py) |
-| [V3D timing (P4)](docs/v3d-p4.md) | Optional cache, DRAM and pipeline model, virtual-time completion | `--timing` · [C11](include/gemu/timing.h) · [C++20](include/gemu/timing.hpp) |
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#quickstart">Start</a> ·
+  <a href="#replay-a-pi-5-capture">Replay</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-## Build and test
+<a name="build-and-test"></a>
 
-Start in the repository root with a fresh `build-release` directory. Use a little-endian host, CMake 3.20+, Ninja and compilers for C11 and C++20. The default examples include their inputs. You can build without kudacc, Mesa or external images.
+## Quickstart
+
+Use a little-endian host with **CMake 3.20+**, **Ninja** and **C11/C++20** compilers. From the repository root, run the [bundled image](examples/v3d/kernels.v3d). No Pi, EwokOS checkout, QEMU or kudacc is needed.
 
 ```sh
-cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build-release -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
-ctest --test-dir build-release --output-on-failure
+./build-release/gemu v3d run \
+  examples/v3d/kernels.v3d \
+  --entry pair_add --check add
 ```
 
-The build produces `build-release/gemu` and `build-release/libgemu.a`. See [validation](docs/validation.md) for the tested host and optional EwokOS suites.
-
-Existing `gpuemu` commands and library clients still work. Keep the `GPUEMU-V1` header in program files. See [compatibility](docs/api.md#compatibility) for the old and new names.
-
-## Run a program on each backend
-
-```sh
-./build-release/gemu run examples/reduce_sum
-./build-release/gemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
-```
+Look for these fields in the `PASS` line.
 
 ```text
-PASS examples/reduce_sum n=1003 SIMD=16 passes=3 groups=68 steps=680 outputs=1 checksum=503506 cpu_match=yes
-PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.9375 cpu_match=yes passes=3 groups=3 waves=24 steps=3322
+max_abs_error=0 cpu_match=yes
 ```
 
-Both programs reduce 1,003 values to 63, then 4, then 1. [V1](examples/reduce_sum) sums integers from 1 to 1,003. The [QPU kernel](examples/v3d/kernels.cu) sums signed FP32 inputs supplied by `--check sum`. The CLI compares the final output with an independent calculation. Each pass executes the program again.
+[`pair_add`](examples/v3d/kernels.cu) adds two FP32 vectors. The CLI checks all 1,003 sums against an independent CPU calculation. Of the 64 waves numbered 0–63, wave 62 is the last to write results. The banner shows its output mask. Lanes `0–A` write indices 992–1,002. The kernel's `i < n` guard skips lanes `B–F`.
 
-## Inspect native code
+<a name="inspect-native-code"></a>
+
+## Replay a Pi 5 capture
 
 ```sh
-./build-release/gemu --help
-./build-release/gemu v3d --help
-./build-release/gemu v3d disasm examples/v3d/lanes.bin
-./build-release/gemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
+./build-release/gemu diff \
+  examples/p2/pi.gemutrace
 ```
 
-The raw program writes lane IDs `0x0` through `0xf` in 11 steps. `OK` reports execution only. Add `--trace` to inspect each instruction on stderr.
+**`output_words=1024 bitwise=yes`** confirms that all 1,003 sums and 21 guard words match the [Pi 5 recording](docs/v3d-p2.md).
 
-## Run a KUDA application
+What if one bit differs? [Reproduce a mismatch at index 997](docs/debugging.md#captured-dispatches). GEMU reruns the dispatch and identifies the last instruction and lane that wrote that word. The trace shows the store at `0x40004f94`.
 
-The [runtime and Pi 5 guide](docs/v3d-p24.md) stages an external SDK in a private build directory. The upstream graph application and a [KUDA client](examples/p24/check.c) run on both GEMU on the Mac and V3D on the Pi. In each of two Pi runs, all 126,720 words read after the client's 15 dispatches matched the CPU reference bit for bit.
-
-## Compare and profile dispatches
-
-The [P2.5 guide](docs/v3d-p25.md) reproduces two Pi runs with 16 dispatches and 135,168 checked words per run. To profile a bundled capture without an SDK, choose new output paths.
-
-```sh
-./build-release/gemu diff examples/p2/pi.gemutrace --profile build-release/pair.jsonl --events build-release/pair.csv
+```text
+group=7 wave=6 lane=5 pc=25
 ```
 
-The JSON record counts 2,099 GEMU instructions, 2,006 loads and 1,003 stores. The CSV contains one row per logical memory operation. Both options default to off.
+Index 997 is lane 5 in the banner. Wave 62 is wave 6 of group 7 because each group has eight waves.
 
-## Compare cold and warm caches
+<a name="run-a-program-on-each-backend"></a>
+<a name="run-a-kuda-application"></a>
+<a name="compare-and-profile-dispatches"></a>
+<a name="compare-cold-and-warm-caches"></a>
 
-The [P4 model](docs/v3d-p4.md) estimates cycles using the decoded instructions and active memory addresses. It is off by default and uncalibrated. The bundled addition gives 15,656 modeled cycles cold and 3,371 warm with identical results.
+## Where to go next
 
-```sh
-./build-release/gemu diff examples/p2/pi.gemutrace --timing build-release/pair-p4.jsonl --timing-set keep_cache=1 --timing-repeat 2
-```
+- [Run your own kernel](docs/cli.md) or [embed GEMU in C11 or C++20](docs/api.md).
+- [Profile memory access](docs/v3d-p25.md) and [compare cold and warm caches](docs/v3d-p4.md).
+- [Run a host KUDA application](docs/v3d-p24.md) or [boot EwokOS in QEMU](ports/qemu/README.md).
 
 ## Scope
 
-P0 and P1 run synchronously. A fence wait drives the P2 device queue. See the [Pi 5 addition record](docs/v3d-p2.md) and [Pi 5 workgroup, atomic and 3D checks](docs/v3d-p23.md). The group-private memory window has host coverage only. The [MMIO device](docs/v3d-p3.md) covers one compute path. Rendering, a complete SoC and cycle-accurate hardware timing are outside its scope. Step counts cannot predict GPU performance.
+GEMU supports a [subset of V3D 7.1 compute](docs/v3d-p1.md#support-matrix) and a separate [experimental integer ISA](docs/isa.md). Rendering and full GPU emulation are outside its scope. Profiles count logical operations. The optional timing model is uncalibrated and does not predict exact hardware cycles. Historical Pi call times include IPC and waiting.
 
-[Execution model](docs/architecture.md) · [Library examples](docs/api.md) · [Tracing and errors](docs/debugging.md)
+## Test and contribute
+
+Run the host tests from the same build. Python 3.8+ enables extra checks.
+
+```sh
+ctest --test-dir build-release \
+  --output-on-failure
+```
+
+[Validation](docs/validation.md#guest-irq-results) · [Contributing](CONTRIBUTING.md) · [AI contributions](AGENTS.md)

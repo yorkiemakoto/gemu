@@ -2,6 +2,8 @@
 
 [文档索引](README.zh-CN.md) · [English](isa.md) · [C ABI](api.zh-CN.md)
 
+在仓库根目录按[快速开始](../README.zh-CN.md#快速开始)完成构建。V1 是一套便于实验的无符号整数指令集，可用它观察通道、掩码和归约。运行原生 QPU 机器码请用 [`gemu v3d`](v3d-p1.zh-CN.md)。
+
 ## 运行文本程序
 
 ```sh
@@ -18,6 +20,15 @@
 
 - `elements` 派发一次，结果长度与输入相同。[向量加](../examples/vector_add) 与 [向量乘](../examples/vector_mul) 使用槽 0、1 的输入和槽 2 的输出，区别在 PC 3 的运算指令。
 - `groups` 每组产生一个结果。每轮分配新输出，将上一轮槽 2 作为下一轮槽 0，槽 1 保持原值。即使长度是 1 也执行一轮。[求和](../examples/reduce_sum) 在 REDUCE_ADD 后仅保留 lane 0，按组号写出部分和。长度 17 的首轮写出 136 和 17，末轮写出 153。
+
+### 验证指令改动
+
+在构建目录生成一个副本，把 PC 3 的 ADD 改为 MUL，保留文件头的 `add` 校验。下列运行应退出 1，报告 `reference mismatch index=0 expected=4 actual=3`。首对输入是 1 和 3。文件头仍指定加法，校验能发现操作码改变。
+
+```sh
+sed 's/02010310/02010311/' examples/vector_add > build-release/changed-v1
+./build-release/gemu run build-release/changed-v1
+```
 
 ## 编码
 
