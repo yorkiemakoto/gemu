@@ -1,8 +1,10 @@
 # QEMU virt compute device and EwokOS checks
 
-[简体中文](README.zh-CN.md) · [Documentation](../../docs/README.md) · [Registers and MMU](../../docs/v3d-p3.md)
+[简体中文](README.zh-CN.md) · [Documentation](../../docs/README.md) · [Registers and MMU](../../docs/v3d-p3.md) · [P4 timing](timing.md)
 
 The optional [SysBus device](gemu-v3d.c) runs the GEMU library inside `qemu-system-aarch64`. The [machine patch](qemu-11.1.4.patch) adds `gemu-v3d=on` to Arm virt. The default and explicit `off` leave the window unmapped, omit the DT node and create no device. The normal GEMU build has no QEMU dependency.
+
+With the device present, functional stepping remains the default. Add `-global gemu-v3d.timing=on` for the [P4 model, virtual clock checks and EwokOS comparisons](timing.md). The scripts now default to `build-p4-qemu` so the new trace patch and logs stay separate from P3 builds. Existing v5 images can be used unchanged.
 
 ## Build and run QTest from the repository root
 
@@ -10,10 +12,11 @@ Tested on Darwin arm64 with Apple Clang 21, CMake 4.5.1, Ninja 1.13.2, Python 3.
 
 ```sh
 ./ports/qemu/build.sh
-Q=build-p3-qemu
+Q=build-p4-qemu
 "$Q/obj/qemu-system-aarch64" --version
 ctest --test-dir "$Q/gemu" --output-on-failure
 python3 -B ports/qemu/qtest.py "$Q/obj/qemu-system-aarch64"
+python3 -B ports/qemu/qtest_timing.py --build "$Q"
 ```
 
 [build.sh](build.sh) verifies `qemu-11.1.4.tar.xz` against SHA-256 `2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458` from the matching Homebrew formula. It tries download.qemu.org and then the MacPorts distfiles mirror. For an offline archive, put the file in the build directory first. On older Python without tomli, pip installs tomli 2.2.1 under that directory. The script builds a PIC Release library, generates private pkg-config metadata, patches a fresh export, copies the device source and builds the AArch64 system binary with TCG. It performs no system installation. Use a fresh directory argument when changing the patch. `JOBS` defaults to 8.
@@ -36,7 +39,7 @@ fdtget -tx "$Q/logs/virt.dtb" /v3d@b000000 interrupts
 
 - Use `virt-11.1`, GICv3 and TCG with `-cpu max`, or the QTest accelerator. The device is at QOM path `/machine/v3d`. DT reports `gemu,v3d-7.1`, `dma-coherent`, interrupt names `core0`, `hub` and level-high SPI 249 and 250, corresponding to INTID 281 and 282. The 256 SPI inputs cover both. The platform bus uses SPIs 112–175. In `info mtree`, virtio ends at `0x0a003fff`, GEMU occupies `0x0b000000–0x0b03ffff` and the platform bus begins at `0x0c000000`.
 - Aligned little-endian 32-bit register transactions use relative offsets. QEMU checks 8-byte requests intact before splitting. Unsupported operations return bus errors. The [MMU](../../src/v3d/mmu.cpp) translates each aligned word separately across GPU pages. DMA checks the whole range against the machine RAM link under RCU and uses memory-only AddressSpace transactions, propagating failure. Device MMIO cannot be entered recursively through a guest PTE.
-- The QEMU big lock serializes MMIO and virtual timer work. Each accepted CFG0 schedules up to 128 SIMD instructions per callback at a positive interval of 10,000 virtual ns. Query checks the submission token and active state before and after stepping. Reads never execute work. Reset cancels the timer and clears both lines. Unrealize frees the timer before destroying the core. The interval is for yielding. Hardware timing, migration, rendering and Pi power management are outside scope.
+- The QEMU big lock serializes MMIO and virtual timer work. In functional mode, each accepted CFG0 schedules up to 128 SIMD instructions per callback at a positive interval of 10,000 virtual ns for yielding. Timed mode uses the core's next event instead. Query checks the submission token and active state before and after stepping. Reads never execute work. Reset cancels the timer and clears both lines. Unrealize frees the timer before destroying the core. Calibrated hardware timing, migration, rendering and Pi power management are outside scope.
 
 ## Rebuild and run the guest
 
@@ -107,7 +110,7 @@ python3 -B ports/qemu/reject.py "$RUN" --test kuda
 
 ### Evidence and limits
 
-- `p35pair` uses shared buffers through libg2dclient, g2dd and the native V3D driver. The BSP examines the boot DT before mapping. The two jobs have identical CFG0–7. Each reads the original 66 code words, issues 2,099 steps in 64 waves and writes 1,003 results. The verifier walks logged PTEs, checks live inputs and each store by address, compares all 1,024 words printed by the application including 21 guards, then runs standalone `gemu diff`. Complete interleaved driver records are removed from PL011 output. Incomplete rows fail validation.
+- `p35pair` uses shared buffers through libg2dclient, g2dd and the native V3D driver. The BSP examines the boot DT before mapping. The two jobs have identical CFG0–7. Each reads the original 66 code words, issues 2,099 steps in 64 waves and writes 1,003 results. The verifier walks logged PTEs, checks live inputs and each store by address, compares all 1,024 words printed by the application including 21 guards, then runs standalone `gemu diff`. PL011 readback rows must be intact. Interleaved or incomplete rows fail validation.
 - Only pass 0 matches the historical Pi 5 G2D inputs and program. The 4,096-byte output SHA-256 is `b7d0b00a9325f3bb7ff54e4af3889478bb2a6fdbb92a4b7e2bc88580378a9622`. Pass 1 changes both inputs and yields `79a16affb7fdbcbd9c9b66ed6033bc6702b653671c1997e9e9420b4a61edfa7e`. Its comparison uses a CPU reference and a synthetic host fixture. The Pi capture has no MMIO, addresses of physical pages or IRQ trace. All new IRQ observations come from emulated GICv3 and the running guest. No new hardware runs were made.
 - Each submission must have a new token, a completed DMA stream before CORE0 assertion, a GIC distributor transition, IAR1 and EOIR1 for 281, DONE, W1C and clear readback. The driver must report a matching ISR ticket, exactly one sequence increment, and a matching waiter and wake. The test rejects completion polling between CFG0 and acknowledgement. Pre-submit queue checks and post-ISR maintenance are separate. Device IRQ tracing occurs inside the core callback, so raising precedes the host retirement trace and lowering precedes the W1C write trace.
 - [KUDA checks](kuda.py) run the guest runtime with `VideoCore VII (V3D 7.1)`. They verify `vec_add` at byte offsets 0 and 4 and in-place `scale_f32`, checking the live inputs and 1,027 stores through the page tables for each job. The client saves 1,035 words before freeing the buffers and prints them after dispatching all jobs. The verifier checks each word against the CPU reference including eight guards, return codes, pinned physical ranges, SSBO access roles, unpins and kernel release of the blocked waiter. A v4 run had interleaved serial output. The v5 parser requires 115 consecutive rows of nine words per result and rejects missing or interleaved rows. The guest module SHA-256 is `917fe6ee6a0fe3b98da3ff3505e70b7c635820d36768af2ec2abc129bff1d6cc`. The trace contains 108 of 204 code words on the executed vector path and all 76 for scale. Standalone comparisons use the full guest module and CPU-derived fixtures. These cases have no matched historical Pi results.
@@ -115,7 +118,7 @@ python3 -B ports/qemu/reject.py "$RUN" --test kuda
 
 ### Combined run and IRQ timeouts
 
-- The combined `native-v5` run has five CFG0 submissions, 5,087 device stores, 5,153 guest readback words, five GIC acknowledgements and five kernel wakes. ISR sequence numbers advance from 0 to 5. A separate KUDA boot advances from 0 to 3. Allocations can differ across launches. The checks use submission records and page tables. The `bounds` profile requires nine invalid DMA or shared memory requests to fail and one valid program request to succeed without a CSD submission.
+- A strict `native-v5` pass requires five CFG0 submissions, 5,087 device stores, 5,153 guest readback words, five GIC acknowledgements and five kernel wakes. ISR sequence numbers advance from 0 to 5. A separate KUDA boot advances from 0 to 3. Allocations can differ across launches. The checks use submission records and page tables. The `bounds` profile requires nine invalid DMA or shared memory requests to fail and one valid program request to succeed without a CSD submission. See [fixed cold boots and wake evidence](timing.md#fixed-cold-boots-and-wake-evidence).
 - On `masked-v5`, the G2D job produces 1,003 correct stores and the guest reports `dispatch=-3 finish=-1`. In a separate KUDA boot, the first `vec_add` produces 1,027 correct stores and returns `719` without any successful operation or readback.
 - On `second-v5`, the first `vec_add` must return all 1,035 words and be the only successful `op`. The second uses identical CFG with changed inputs, produces 1,027 correct stores and returns `719` without a readback. The third job must never submit.
 - Each masked job must lack a CORE0 assertion, GIC acknowledgement, ISR increment and kernel wake. The driver quarantines the device on timeout. Diagnostic reads after timeout show DONE `0x40`, zero low four bits of STATUS and mask `0xffffffff`. Completed DMA alone cannot establish guest completion.

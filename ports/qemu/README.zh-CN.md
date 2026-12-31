@@ -1,8 +1,10 @@
 # QEMU virt 计算设备与 EwokOS 验收
 
-[English](README.md) · [文档索引](../../docs/README.zh-CN.md) · [寄存器与 MMU](../../docs/v3d-p3.zh-CN.md)
+[English](README.md) · [文档索引](../../docs/README.zh-CN.md) · [寄存器与 MMU](../../docs/v3d-p3.zh-CN.md) · [P4 时序](timing.zh-CN.md)
 
 可选的 [SysBus 设备](gemu-v3d.c)在 `qemu-system-aarch64` 进程内运行 GEMU 库。[机器补丁](qemu-11.1.4.patch)为 Arm virt 增加 `gemu-v3d=on`。默认配置和显式 `off` 均不映射窗口，不添加设备树节点，也不创建设备。常规 GEMU 构建无需 QEMU。
+
+设备存在时，默认仍使用功能步进。增加 `-global gemu-v3d.timing=on` 可启用 [P4 模型、虚拟时钟检查与 EwokOS 对照](timing.zh-CN.md)。脚本现默认使用 `build-p4-qemu`，使新跟踪补丁和日志与 P3 构建隔离。可直接复用原 v5 镜像。
 
 ## 在仓库根目录构建和运行 QTest
 
@@ -10,10 +12,11 @@
 
 ```sh
 ./ports/qemu/build.sh
-Q=build-p3-qemu
+Q=build-p4-qemu
 "$Q/obj/qemu-system-aarch64" --version
 ctest --test-dir "$Q/gemu" --output-on-failure
 python3 -B ports/qemu/qtest.py "$Q/obj/qemu-system-aarch64"
+python3 -B ports/qemu/qtest_timing.py --build "$Q"
 ```
 
 [build.sh](build.sh) 按对应 Homebrew 配方中的 SHA-256 `2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458` 校验 `qemu-11.1.4.tar.xz`。先尝试 download.qemu.org，再尝试 MacPorts distfiles 镜像。已有源码包时可预先放入构建目录。旧版 Python 缺少 tomli 时，pip 仅在构建目录内安装 tomli 2.2.1。脚本构建启用 PIC 的 Release 库，生成私有 pkg-config 配置，在全新源码导出目录中应用补丁、复制设备源码并构建启用 TCG 的 AArch64 系统模拟器。全程不安装到宿主系统。补丁变化后可传入新的构建目录名。`JOBS` 默认为 8。
@@ -36,7 +39,7 @@ fdtget -tx "$Q/logs/virt.dtb" /v3d@b000000 interrupts
 
 - 使用 `virt-11.1`、GICv3、TCG 和 `-cpu max`，或使用 QTest 加速器。QOM 路径为 `/machine/v3d`。设备树给出 `gemu,v3d-7.1`、`dma-coherent`、中断名 `core0`、`hub` 以及高电平 SPI 249 和 250，对应 INTID 281 和 282。两者均在 256 条 SPI 的范围内。平台总线使用 SPI 112–175。`info mtree` 中 virtio 结束于 `0x0a003fff`，GEMU 占用 `0x0b000000–0x0b03ffff`，平台总线起于 `0x0c000000`。
 - 寄存器使用相对偏移，只接受对齐的小端 32 位事务。QEMU 在拆分前检查完整的 8 字节请求。不支持的访问返回总线错误。[MMU](../../src/v3d/mmu.cpp) 对齐到字逐个转换，支持跨越 GPU 页边界。DMA 在 RCU 保护下核对整个范围是否落在机器 RAM，使用仅允许内存的 AddressSpace 事务，向上传递失败。客体 PTE 无法递归触发设备 MMIO。
-- QEMU 大锁串行化 MMIO 与虚拟定时器操作。每次接受 CFG0 后，回调间隔为 10,000 虚拟纳秒，每次最多执行 128 条 SIMD 指令。步进前后均查询令牌和活动状态。读寄存器不推进执行。复位会取消定时器并撤销两条中断。卸载时先释放定时器，再销毁设备核心。时间间隔用于让出主循环。未模拟硬件时序、迁移、渲染及 Pi 电源管理。
+- QEMU 大锁串行化 MMIO 与虚拟定时器操作。功能模式接受 CFG0 后，回调间隔为 10,000 虚拟纳秒，每次最多执行 128 条 SIMD 指令，间隔用于让出主循环。时序模式按核心的下一个事件调度。步进前后均查询令牌和活动状态。读寄存器不推进执行。复位会取消定时器并撤销两条中断。卸载时先释放定时器，再销毁设备核心。未校准硬件时序，未模拟迁移、渲染及 Pi 电源管理。
 
 ## 重建和运行客体
 
@@ -107,7 +110,7 @@ python3 -B ports/qemu/reject.py "$RUN" --test kuda
 
 ### 证据与边界
 
-- `p35pair` 经 libg2dclient、g2dd 和原生 V3D 驱动使用共享缓冲区。BSP 映射设备前核对启动设备树。两个任务的 CFG0–7 完全相同。每次读取原始代码的 66 个字，执行 64 个波、2,099 步，写入 1,003 个结果。验收器遍历跟踪记录中的 PTE，按实际地址核对有效输入及每次写入，与应用打印的 1,024 个字逐位对比，包括 21 个保护字，最后独立运行 `gemu diff`。仅移除 PL011 输出中完整穿插的驱动日志。缺行会使验证失败。
+- `p35pair` 经 libg2dclient、g2dd 和原生 V3D 驱动使用共享缓冲区。BSP 映射设备前核对启动设备树。两个任务的 CFG0–7 完全相同。每次读取原始代码的 66 个字，执行 64 个波、2,099 步，写入 1,003 个结果。验收器遍历跟踪记录中的 PTE，按实际地址核对有效输入及每次写入，与应用打印的 1,024 个字逐位对比，包括 21 个保护字，最后独立运行 `gemu diff`。PL011 读回行必须完整，混行或缺行均拒绝。
 - 只有第 0 组与历史 Pi 5 G2D 输入及程序完全匹配。4,096 字节输出 SHA-256 为 `b7d0b00a9325f3bb7ff54e4af3889478bb2a6fdbb92a4b7e2bc88580378a9622`。第 1 组同时修改两路输入，摘要为 `79a16affb7fdbcbd9c9b66ed6033bc6702b653671c1997e9e9420b4a61edfa7e`。这组使用 CPU 参考和合成的主机样本比对。Pi 捕获不含 MMIO、物理页地址或中断轨迹。本轮新中断观测均来自模拟的 GICv3 与实际运行的客体。未接触真机。
 - 每次提交必须有新令牌、CORE0 拉高前完成的 DMA 写入、GIC 分发器电平变化、值为 281 的 IAR1 与 EOIR1、DONE、W1C 及清零读回。驱动必须报告匹配的 ISR 令牌、恰好递增一次的序号、对应的等待者与唤醒目标。检查拒绝 CFG0 至应答期间用轮询判定完成。提交前的队列检查与 ISR 后的维护操作单独处理。设备 IRQ 跟踪发生在核心回调内，所以拉高早于宿主退役日志，拉低早于 W1C 写入日志。
 - [KUDA 验收](kuda.py)使用客体运行时的 `VideoCore VII (V3D 7.1)`，验证偏移 0 和 4 字节的 `vec_add` 及原地 `scale_f32`。每个任务按页表核对全部有效输入和 1,027 次写入。应用释放缓冲前保存 1,035 个实读字，全部派发后再打印。验收器逐字核对 CPU 参考、8 个保护字、返回码、锁定的物理区间、SSBO 读写属性、解绑及内核释放阻塞等待者的记录。v4 曾出现串口混行。v5 要求每组连续 115 行，每行 9 个字，缺行或混行均拒绝。客体模块 SHA-256 为 `917fe6ee6a0fe3b98da3ff3505e70b7c635820d36768af2ec2abc129bff1d6cc`。向量内核实际路径读取 204 个代码字中的 108 个，缩放内核读取全部 76 个。独立比对使用客体完整模块与 CPU 推导的样本。上述任务没有输入匹配的历史 Pi 结果。
@@ -115,7 +118,7 @@ python3 -B ports/qemu/reject.py "$RUN" --test kuda
 
 ### 联合运行和中断超时
 
-- `native-v5` 联合运行有 5 次 CFG0 提交、5,087 次设备写入、5,153 个客体实读字、5 次 GIC 确认及 5 次内核唤醒。ISR 序号从 0 递增至 5。单独启动 KUDA 时序号从 0 至 3。两种运行分配的地址可以不同，按提交记录和页表匹配。`bounds` 要求客体拒绝 9 种错误的 DMA 或共享内存请求，并接受有效的程序请求，全程没有 CSD 提交。
+- `native-v5` 联合运行严格通过须有 5 次 CFG0 提交、5,087 次设备写入、5,153 个客体实读字、5 次 GIC 确认及 5 次内核唤醒。ISR 序号从 0 递增至 5。单独启动 KUDA 时序号从 0 至 3。两种运行分配的地址可以不同，按提交记录和页表匹配。`bounds` 要求客体拒绝 9 种错误的 DMA 或共享内存请求，并接受有效的程序请求，全程没有 CSD 提交。 见[固定次数冷启动与唤醒证据](timing.zh-CN.md#固定次数冷启动与唤醒证据)。
 - `masked-v5` 的 G2D 任务写对 1,003 个结果，客体仍报告 `dispatch=-3 finish=-1`。独立启动 KUDA 时，首个 `vec_add` 写对 1,027 个结果，返回 `719`，无成功行和读回。
 - `second-v5` 的第一组 `vec_add` 必须有 1,035 字完整读回和唯一一条成功的 `op`。第二组使用相同 CFG、不同输入，写对 1,027 个结果，返回 `719`，无读回。第三组不得提交。
 - 对被屏蔽的提交，要求无 CORE0、GIC 确认、ISR 递增和内核唤醒，驱动超时后隔离设备。超时诊断读得 DONE 为 `0x40`，STATUS 低四位为零，掩码为 `0xffffffff`。设备已写回的事实不能代替客体完成确认。

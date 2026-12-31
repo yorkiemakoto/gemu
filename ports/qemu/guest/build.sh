@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 guest="$PWD/ports/qemu/guest"
 capture="$PWD/examples/p2/pi.gemutrace"
-work=${1:-build-p3-qemu/ewokos}
+work=${1:-build-p4-qemu/ewokos}
 jobs=${JOBS:-6}
 osrev=178b1911af6651810a220025f62b33b7297523a8
 hwrev=1229431940b49153f078760d7c0d7958a06dd439

@@ -1,5 +1,5 @@
 /* C11 host for examples/v3d/lanes.bin, using only MMIO and guest DMA. */
-#include <gemu/mmio.h>
+#include <gemu/timing.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +40,8 @@ static void put(size_t offset, uint32_t value) {
 }
 
 int main(int argc, char **argv) {
-    CHECK(argc == 2);
+    int timed = argc == 3 && !strcmp(argv[2], "--timing");
+    CHECK(argc == 2 || timed);
     FILE *file = fopen(argv[1], "rb");
     CHECK(file && fread(ram + PT, 1, 88, file) == 88 && fgetc(file) == EOF);
     fclose(file);
@@ -56,6 +57,10 @@ int main(int argc, char **argv) {
     gemu_bus bus = {ram, dma_read, dma_write, irq, NULL};
     gemu_mmio *dev;
     CHECK(gemu_mmio_create(&bus, &dev) == GEMU_OK);
+    if (timed) {
+        gemu_timing_config config = gemu_timing_default();
+        CHECK(gemu_mmio_set_timing(dev, &config) == GEMU_OK);
+    }
 #define WRITE(reg, value) CHECK(gemu_mmio_write(dev, (reg), 4, (value)) == GEMU_OK)
     uint32_t ctl = GEMU_MMU_ENABLE | GEMU_MMU_PT_INVALID_ENABLE |
         GEMU_MMU_PT_INVALID_ABORT | GEMU_MMU_PT_INVALID_INT |
@@ -77,8 +82,23 @@ int main(int argc, char **argv) {
 
     gemu_mmio_info info;
     CHECK(gemu_mmio_query(dev, &info) == GEMU_OK && info.state == GEMU_MMIO_QUEUED);
-    CHECK(gemu_mmio_step(dev, info.submission, 3) == GEMU_OK && !edges && !stores);
-    CHECK(gemu_mmio_step(dev, info.submission, 8) == GEMU_OK && edges == 1 && irq_level);
+    if (timed) {
+        uint64_t now = 0, next;
+        for (;;) {
+            CHECK(gemu_mmio_advance(dev, info.submission, now, 8, &next) == GEMU_OK);
+            if (next == UINT64_MAX) break;
+            CHECK(!edges && next > now);
+            now = next;
+        }
+        gemu_timing_stats stats;
+        CHECK(gemu_mmio_timing(dev, &stats) == GEMU_OK && now == stats.cycles);
+        CHECK(stats.stores == 16 && stats.transactions == 1 && stats.dram_read_bytes == 64);
+        printf("modeled cycles=%llu\n", (unsigned long long)now);
+    } else {
+        CHECK(gemu_mmio_step(dev, info.submission, 3) == GEMU_OK && !edges && !stores);
+        CHECK(gemu_mmio_step(dev, info.submission, 8) == GEMU_OK);
+    }
+    CHECK(edges == 1 && irq_level);
     WRITE(CORE + GEMU_INT_CLR, GEMU_INT_CSD_DONE);
     CHECK(edges == 2 && !irq_level);
     for (unsigned i = 0; i < 16; ++i) {

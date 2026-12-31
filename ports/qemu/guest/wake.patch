@@ -1,0 +1,143 @@
+--- a/kernel/kernel/src/proc.c
++++ b/kernel/kernel/src/proc.c
+@@ -224,4 +224,48 @@
+     }
+ #endif
++}
++
++
++/* Optional GEMU test image only. Export this buffer after guest execution.
++ * Every access is under proc_lock. The first dropped event is fatal to the
++ * offline verifier. No printing, allocation or scheduling in these hooks. */
++struct p4_event {
++    uint32_t index, kind, ticket, pid, token;
++    uint32_t state, block_by, pending, wake_by, detail;
++};
++volatile struct {
++    uint32_t magic, count, dropped, active, target;
++    struct p4_event events[96];
++} p4_log = { .magic = 0x50345731 };
++
++static inline void p4_record(proc_t *p, uint32_t kind, ewokos_addr_t token, uint32_t detail) {
++    if (!p4_log.active || ((uint32_t)p->info.pid != p4_log.target && kind != 'W'))
++        return;
++    uint32_t n = p4_log.count;
++    if (n >= 96) {
++        ++p4_log.dropped;
++        return;
++    }
++    p4_log.events[n] = (struct p4_event){n, kind, p4_log.active, p->info.pid,
++        token, p->info.state, p->block_by, p->wake_pending, p->wake_by, detail};
++    p4_log.count = n + 1;
++}
++
++/* The two markers bracket one submission, outside its CFG0-to-wait gap.
++ * A closing marker is sent by the worker after the return to user mode. */
++void p4_mark(proc_t *p, uint32_t ticket, ewokos_addr_t token, uint32_t end) {
++    proc_lock_enter();
++    if (!ticket || (!end && p4_log.active) || (end && (p4_log.active != ticket ||
++        p4_log.target != (uint32_t)p->info.pid))) {
++        ++p4_log.dropped;
++    } else if (!end) {
++        p4_log.target = p->info.pid;
++        p4_log.active = ticket;
++        p4_record(p, 'A', token, 0);
++    } else {
++        p4_record(p, 'T', token, end - 1);
++        p4_log.active = 0;
++    }
++    proc_lock_leave();
+ }
+
+@@ -3212,4 +3256,5 @@
+         return;
+     proc_lock_enter();
++    p4_record(proc, 'E', token, 0);
+     bool run_now = false;
+     if(proc->wake_pending) {
+@@ -3226,4 +3271,5 @@
+         proc->wake_pending = 0;
+         proc->wake_by = 0;
++        if(compatible) p4_record(proc, 'C', token, 0);
+         if(compatible || foreign_node_wake)
+             run_now = true;
+@@ -3249,4 +3295,5 @@
+     proc->sleep_counter = timeout_usec;
+     proc_unready_locked(proc, BLOCK);
++    p4_record(proc, 'B', token, 0);
+     proc_lock_leave();
+     if(proc == get_current_proc())
+@@ -3359,5 +3406,11 @@
+ }
+
++void p4_wakeup_by(proc_t* proc, ewokos_addr_t token, int sample);
++
+ void proc_wakeup_by(proc_t* proc, ewokos_addr_t token) {
++    p4_wakeup_by(proc, token, -1);
++}
++
++void p4_wakeup_by(proc_t* proc, ewokos_addr_t token, int sample) {
+     proc_lock_enter();
+     if(proc == NULL || proc->info.state == UNUSED ||
+@@ -3366,4 +3419,5 @@
+         return;
+     }
++    p4_record(proc, sample < 0 ? 'O' : 'W', token, sample);
+     proc_ipc_cancel_wait(proc);
+
+@@ -3409,4 +3463,5 @@
+         proc->wake_pending = 0;
+         proc_wakeup_all_state(proc);
++        if (sample >= 0) p4_record(proc, 'R', token, 0);
+     }
+     else {
+@@ -3453,4 +3508,5 @@
+             proc->wake_by = token;
+         }
++        if (sample >= 0) p4_record(proc, 'L', token, 0);
+     }
+     proc_lock_leave();
+@@ -4079,4 +4135,5 @@
+             proc->sleep_counter -= usec;
+             if(proc->sleep_counter <= 0) {
++                p4_record(proc, 'X', proc->block_by, 0);
+                 proc->sleep_counter = 0;
+                 proc->block_by = 0;
+--- a/kernel/kernel/src/svc.c
++++ b/kernel/kernel/src/svc.c
+@@ -1021,5 +1021,6 @@
+         proc_cap_check_irq(cproc,281,CAP_W) && proc_cap_check_frame(cproc,0x0b000000,0x40000,CAP_W);
+     int blocked = p35 && proc->info.state==BLOCK && proc->block_by==token;
+-    proc_wakeup_by(proc, token);
++    extern void p4_wakeup_by(proc_t*, ewokos_addr_t, int);
++    p4_wakeup_by(proc, token, p35 ? blocked : -1);
+     if (p35) printf("P35 kernel wake=%d blocked=%d released=%d\n",
+                     pid,blocked,blocked && proc->info.state!=BLOCK);
+@@ -1346,4 +1347,13 @@
+         return;
+     /* Private ABI outside SYS_CALL_NUM, so the existing sys_state layout stays intact. */
++    case 0x357: {
++        extern void p4_mark(proc_t*, uint32_t, ewokos_addr_t, uint32_t);
++        proc_t *worker = get_current_proc();
++        if (worker && proc_cap_check_irq(worker, 281, CAP_W) &&
++            proc_cap_check_frame(worker, 0x0b000000, 0x40000, CAP_W))
++            p4_mark(worker, arg0, arg1, arg2);
++        ctx->gpr[0] = 0;
++        return;
++    }
+     case 0x353: {
+         extern volatile int p35_present;
+--- a/hardwares/raspi5/system/libs/videocore/src/v3d_g2d.c
++++ b/hardwares/raspi5/system/libs/videocore/src/v3d_g2d.c
+@@ -1898,4 +1898,5 @@
+     p35_ticket = 0;
+     p35_active = ++p35_next;
++    syscall3(0x357, p35_next, CSD_IRQ_TOKEN, 0);
+     __asm__ __volatile__("dsb sy" ::: "memory");
+ #ifdef P35_MASK_TEST
+@@ -1929,4 +1930,5 @@
+     _stats.irq_waits++;
+     uint32_t seq = __atomic_load_n(&_csd_irq_seq, __ATOMIC_ACQUIRE);
++    syscall3(0x357, p35_next, CSD_IRQ_TOKEN, parks + 1);
+     klog("P35 submit=%u cfg=%08x,%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+          p35_next,cfg[0],cfg[1],cfg[2],cfg[3],cfg[4],cfg[5],cfg[6],cfg[7]);

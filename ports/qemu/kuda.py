@@ -6,6 +6,8 @@ import shutil
 import struct
 import subprocess
 
+from timing import compare_fixture
+
 OPS_SHA256 = "917fe6ee6a0fe3b98da3ff3505e70b7c635820d36768af2ec2abc129bff1d6cc"
 N, WORDS = 1027, 1035
 
@@ -28,7 +30,7 @@ def pack(*values):
     return struct.pack(f"<{len(values)}I", *values)
 
 
-def standalone(run, gemu, ops, name, offset, groups, buffers, params, result):
+def standalone(job, run, gemu, ops, name, offset, groups, buffers, params, result):
     # Synthetic GEMUTRCE source 2. Keep the guest KFAT intact and use
     # independent BO addresses. The CLI relocates the bindings again.
     count = len(buffers)
@@ -42,10 +44,7 @@ def standalone(run, gemu, ops, name, offset, groups, buffers, params, result):
         bindings += pack(base + offset, len(data) - offset)
     path = run / f"{name}-{offset}.gemutrace"
     path.write_bytes(record + bindings + pack(0, 0) + result)
-    diff = subprocess.check_output([gemu, "diff", path], text=True)
-    if "PASS diff" not in diff or "bitwise=yes" not in diff:
-        raise ValueError(diff)
-    print("standalone", diff.strip())
+    compare_fixture(job, gemu, path, run)
 
 
 def readbacks(text, masked):
@@ -172,7 +171,7 @@ def verify_kuda(text, jobs, run, gemu, masked):
         outputs = struct.unpack_from(f"<{N}I", expected, offset)
         wanted = {job.translate(out + i * 4, True): value for i, value in enumerate(outputs)}
         assert len(wanted) == len(job.writes) == N and dict(job.writes) == wanted
-        standalone(run, gemu, ops, name, offset, groups, buffers, params, expected)
+        standalone(job, run, gemu, ops, name, offset, groups, buffers, params, expected)
         print(f"PASS {name} offset={offset} token={job.token} code_words={len(seen)}/{words} "
               f"stores={N} A={a:#x} B={b:#x} out={out:#x} {status}")
     assert records == bindings, "unexpected pin, SSBO or unpin"

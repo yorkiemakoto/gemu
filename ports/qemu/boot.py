@@ -10,16 +10,24 @@ import subprocess
 import tempfile
 import time
 
+from timing import add_options, selected
+
 TESTS = {"pair": "p35pair", "kuda": "p35kuda", "cpu": "kuda_vec_add",
          "force-cpu": "p35kuda force-cpu", "smoke": "dltest",
          "bounds": "p35kuda bounds", "masked": "p35pair", "pair-v2": "p35pair",
          "kuda-masked": "p35kuda", "kuda-second": "p35kuda", "all": "p35kuda"}
 
 
-def boot(build, image, test, mode, timeout):
+def boot(build, image, test, mode, timeout, timing=None, *, defer_pair=False, run=None,
+         wake_probe=False):
+    if defer_pair and test not in ("all", "pair"):
+        raise ValueError("deferred pair output requires pair or all")
     logs = build / "logs"
     logs.mkdir(exist_ok=True, parents=True)
-    run = Path(tempfile.mkdtemp(prefix=f"{test}-{mode}-", dir=logs))
+    if run is None:
+        run = Path(tempfile.mkdtemp(prefix=f"{test}-{mode}-", dir=logs))
+    else:
+        run.mkdir()
     print(run, flush=True)
     trace = run / "events"
     trace.write_text("gemu_v3d_*\ngicv3_dist_set_irq\ngicv3_icc_iar1_read\ngicv3_icc_eoir_write\n")
@@ -35,6 +43,10 @@ def boot(build, image, test, mode, timeout):
             "-device", "virtio-tablet-device", "-device", "virtio-keyboard-device",
             "-audiodev", "none,id=none0", "-device", "virtio-sound-device,audiodev=none0",
             "-trace", f"events={trace}", "-D", str(run / "trace.log")]
+    if timing and mode == "on":
+        args.extend(timing.options())
+    if wake_probe:
+        args.extend(["-qmp", "unix:wm,server=on,wait=off"])
     (run / "command.txt").write_text(shlex.join(args) + "\n")
     deadline = time.monotonic() + timeout
     pending = b""
@@ -71,13 +83,24 @@ def boot(build, image, test, mode, timeout):
             command("guest")
             if b"\nguest\n" not in command("whoami"):
                 raise RuntimeError("login failed")
-            if test == "all":
+            if defer_pair:
+                # Keep the original v5 program and dispatch sequence. Only
+                # stdout goes to a private file on this boot's guest snapshot.
+                live = command("p35pair > p35pair.out")
+                saved = command("cat p35pair.out")
+                if b"P35 pair probe=" in live or b"P35 pair probe=" not in saved:
+                    raise RuntimeError("guest did not capture p35pair stdout")
+            elif test == "all":
                 command("p35pair")
-            command(TESTS[test])
+            if not (defer_pair and test == "pair"):
+                command(TESTS[test])
             command("cat /dev/log")
             command("devcmd /dev/g2d stat")
             if b"\nGEMU_END" not in command("echo GEMU_END"):
                 raise RuntimeError("guest did not return to shell")
+            if wake_probe:
+                from wake import capture
+                capture(image, run)
         finally:
             if vm.poll() is None:
                 vm.terminate()
@@ -101,10 +124,14 @@ def stop(signum, frame):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="directory containing kernel/ and system/")
-    parser.add_argument("--build", type=Path, default=Path("build-p3-qemu"))
+    parser.add_argument("--build", type=Path, default=Path("build-p4-qemu"))
     parser.add_argument("--test", choices=TESTS, default="pair")
     parser.add_argument("--mode", choices=["on", "off", "default"], default="on")
     parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--defer-pair", action="store_true",
+                        help="print p35pair stdout from a guest file after exit (all or pair)")
+    add_options(parser)
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, stop)
-    boot(args.build.resolve(), args.image.resolve(), args.test, args.mode, args.timeout)
+    boot(args.build.resolve(), args.image.resolve(), args.test, args.mode, args.timeout,
+         selected(parser, args), defer_pair=args.defer_pair)

@@ -6,10 +6,10 @@ import hashlib
 from pathlib import Path
 import re
 import struct
-import subprocess
 import sys
 
 from pair_add import fixture, reference, TRACE, N, GUARD
+from timing import add_options, selected, compare_fixture, Clock, NEVER
 
 
 def check(ok, reason):
@@ -18,15 +18,17 @@ def check(ok, reason):
 
 
 class Job:
-    def __init__(self, token, config, table):
+    def __init__(self, token, config, table, timing):
         self.token = token
         self.cfg = tuple(config)
         self.table = table
         self.reads = defaultdict(list)
         self.writes = []
+        self.write_samples = []
         self.events = []
         self.cpu = None
         self.retired = None
+        self.clock = Clock(timing) if timing else None
 
     def word(self, pa):
         values = self.reads.get(pa)
@@ -58,7 +60,7 @@ class Job:
         check(self.retired and self.retired[2] == len(self.writes) > 0, "retired stores")
 
 
-def parse_trace(path, masked=0):
+def parse_trace(path, masked=0, timing=None):
     jobs = []
     job = None
     table = None
@@ -109,21 +111,37 @@ def parse_trace(path, masked=0):
                 before += [(1, 0x8930 + i * 4, config[i]) for i in (1, 2, 3, 4, 5, 6, 7, 0)]
                 check(pending[-len(before):] == before, "stale DONE or wrong submission order")
                 pending.clear()
-                job = Job(data["token"], config, table)
+                job = Job(data["token"], config, table, timing)
                 jobs.append(job)
             else:
                 check(job and data["token"] == job.token, line)
+                clock = job.clock
                 if kind == "gemu_v3d_dma":
-                    check(not job.events and not job.retired, "late DMA")
+                    check(not job.events and not job.retired and
+                          (not clock or clock.next != NEVER), "late DMA")
                     if data["write"]:
                         job.writes.append((data["pa"], data["data"]))
                     else:
                         job.reads[data["pa"]].append(data["data"])
                 elif kind == "gemu_v3d_irq":
                     check(data["core"] == 1 and data["stores"] == len(job.writes), line)
+                    if data["level"] and clock:
+                        check(clock.next != NEVER and not job.events, "IRQ outside final advance")
                     job.events.append("raise" if data["level"] else "lower")
+                elif kind == "gemu_v3d_advance":
+                    check(clock and not job.retired, line)
+                    clock.advance(data)
+                    # The core emits DMA and IRQ callbacks synchronously,
+                    # before the trace of the advance that executed them.
+                    count = len(job.writes) - len(job.write_samples)
+                    job.write_samples.extend([clock.ns] * count)
+                    check(not job.events or clock.next == NEVER, "IRQ before final advance")
+                elif kind == "gemu_v3d_timing":
+                    check(clock and not job.retired, line)
+                    clock.complete(data)
                 elif kind == "gemu_v3d_retire":
                     check(data["status"] == 0 and not job.retired, line)
+                    check(not clock or clock.stats, "missing timing evidence")
                     job.retired = data["steps"], data["waves"], data["stores"]
                 else:
                     raise ValueError(line)
@@ -135,7 +153,8 @@ def parse_trace(path, masked=0):
     return jobs
 
 
-def check_driver(text, jobs, masked=0, legacy=False):
+def driver_records(text, jobs, masked=0):
+    """Check tickets, sequences and waiter IDs independently of kernel state."""
     for marker in ("P35 DT present coherent reg=b000000 spi=249,250",
                    "P35 ready core=281 irq=strict", "P35 CL ready=1"):
         check(marker in text, marker)
@@ -145,10 +164,6 @@ def check_driver(text, jobs, masked=0, legacy=False):
     completed = len(jobs) - int(bool(masked))
     check(len(submissions) == text.count("P35 submit=") == len(jobs), "submission count")
     check(len(handlers) == text.count("P35 isr=") == completed, "ISR count")
-    if not legacy:
-        wakes = re.findall(r"P35 kernel wake=(\d+) blocked=1 released=1", text)
-        check(text.count("P35 kernel wake=") == completed and wakes == [h[6] for h in handlers],
-              "missing kernel block/release or unexpected wake")
     for job, submit in zip(jobs, submissions):
         token = job.token
         check(f"P35 MMU pt={job.table:08x} ctl=060d0c01 debug=00000660" in text,
@@ -166,13 +181,23 @@ def check_driver(text, jobs, masked=0, legacy=False):
               f"stale ISR token {token}")
         check(int(ack, 16) == 64 and int(clear, 16) == 0 and
               int(waiter) > 0 and waiter == wake and int(parks) > 0, f"wake token {token}")
+    return handlers
+
+
+def check_driver(text, jobs, masked=0, legacy=False):
+    handlers = driver_records(text, jobs, masked)
+    completed = len(handlers)
+    if not legacy:
+        wakes = re.findall(r"P35 kernel wake=[^\n]*", text)
+        expected = [f"P35 kernel wake={h[6]} blocked=1 released=1" for h in handlers]
+        check(wakes == expected, f"kernel wake mismatch: {wakes}, expected {expected}")
     print(f"PASS {len(jobs)} native CFG0 commits, {completed} GIC IAR1/EOIR1=281, "
           f"ISR seq=0->{completed}, {completed} W1C + wake, no completion polling")
     if masked:
         print(f"PASS token={masked} masked DONE, no GIC delivery or wake, guest quarantined device")
 
 
-def standalone(gemu, run, index, a, b, result):
+def standalone(job, gemu, run, index, a, b, result):
     # The altered vector is a synthetic host fixture. Never label it as Pi.
     path = TRACE
     if index:
@@ -185,9 +210,7 @@ def standalone(gemu, run, index, a, b, result):
         raw[-4096:] = result
         path = run / "changed.gemutrace"
         path.write_bytes(raw)
-    diff = subprocess.check_output([gemu, "diff", path], text=True)
-    check("PASS diff" in diff and "bitwise=yes" in diff, diff)
-    print("standalone", diff.strip())
+    compare_fixture(job, gemu, path, run)
 
 
 def check_pair_dma(job, i):
@@ -218,33 +241,42 @@ def pair_bindings(job, a, b, out):
             for i, (va, size) in enumerate(((a, 4092), (b, 4096), (out, 4096)))]
 
 
+def damaged_rows(text):
+    # A PL011 collision may split even the second "P35" marker.
+    return [n for n, line in enumerate(text.splitlines(), 1)
+            if line.count("P35 ") > 1 or
+            ("P35 pair pass=" in line and
+             not re.fullmatch(r"P35 pair pass=\d+ dispatch=-?\d+ finish=-?\d+", line))]
+
+
+def pair_readback(text, i, result):
+    rows = re.findall(rf"^P35 words {i} (\d{{4}}) ([0-9a-f]{{64}})$", text, re.M)
+    check([int(k) for k, _ in rows] == list(range(0, 1024, 8)), f"guest output rows {len(rows)}/128")
+    serial = b"".join(struct.pack("<I", int(row[j:j+8], 16))
+                      for _, row in rows for j in range(0, 64, 8))
+    check(serial == result, f"guest readback {i}")
+    return serial
+
+
 def check_pair(text, jobs, run, gemu):
     for marker in ("P35 pair probe=0 version=71", "P35 PAIR PASS checked=1003 guards=21 runs=2"):
         check(marker in text, marker)
     check(len(jobs) == 2 and jobs[0].cfg == jobs[1].cfg, "expected same CFG0-7 twice")
-    # Driver klog and user stdout share PL011. Strip only complete known
-    # driver records, preserving every byte of the printed result.
-    clean = re.sub(r"P35 (?:ssbo=\d+ pa=[0-9a-f]{8} size=\d+ write=[01]|"
-                   r"MMU pt=[0-9a-f]{8} ctl=[0-9a-f]{8} debug=[0-9a-f]{8})\n", "", text)
     bindings = []
     for i, job in enumerate(jobs):
         check(f"P35 pair pass={i} dispatch=0 finish=0" in text, f"guest pass {i}")
         a_va, b_va, out_va, a, b, result = check_pair_dma(job, i)
         bindings.extend(pair_bindings(job, a_va, b_va, out_va))
-        rows = re.findall(rf"P35 words {i} (\d{{4}}) ([0-9a-f]{{64}})\n", clean)
-        check([int(k) for k, _ in rows] == list(range(0, 1024, 8)), f"guest output rows {len(rows)}/128")
-        serial = b"".join(struct.pack("<I", int(row[j:j+8], 16))
-                          for _, row in rows for j in range(0, 64, 8))
-        check(serial == result, f"guest readback {i}")
+        serial = pair_readback(text, i, result)
         (run / f"output-{i}.bin").write_bytes(serial)
-        standalone(gemu, run, i, a, b, result)
+        standalone(job, gemu, run, i, a, b, result)
         print(f"PASS pair_add token={job.token} code={job.cfg[5] & ~7:#x} "
               f"uniforms={job.cfg[6]:#x} A={a_va:#x} B={b_va:#x} out={out_va:#x} "
               f"bitwise={N} guards=21 historical_Pi={i == 0} sha256={hashlib.sha256(serial).hexdigest()}")
     check(re.findall(r"P35 ssbo=[^\n]+", text) == bindings, "pair SSBO address or range")
 
 
-def verify(run, test, gemu):
+def verify(run, test, gemu, timing=None):
     if test == "all-off":
         verify(run, "off", gemu)
         verify(run, "kuda-off", gemu)
@@ -306,7 +338,9 @@ def verify(run, test, gemu):
             print("PASS clean device absence")
         return
     check("EwokOS KUDA sim (CPU)" not in text, "CPU fallback rejected")
-    jobs = parse_trace(trace, masked)
+    damaged = damaged_rows(text)
+    check(not damaged, f"interleaved or malformed PL011 records on lines {damaged}")
+    jobs = parse_trace(trace, masked, timing)
     check_driver(text, jobs, masked, legacy=test == "pair-v2")
     finishes = {"pair": 2, "pair-v2": 2, "all": 8, "kuda": 6, "kuda-second": 2,
                 "kuda-masked": 0, "masked": 0}[test]
@@ -324,6 +358,8 @@ def verify(run, test, gemu):
         verify_kuda(text, jobs, run, gemu, masked)
     elif test == "masked":
         bindings = pair_bindings(jobs[0], *check_pair_dma(jobs[0], 0)[:3])
+        if timing:
+            compare_fixture(jobs[0], gemu, TRACE, run)
         check(re.findall(r"P35 ssbo=[^\n]+", text) == bindings, "masked pair SSBOs")
         for marker in ("P35 pair pass=0 dispatch=-3 finish=-1", "P35 PAIR FAIL"):
             check(marker in text, marker)
@@ -341,6 +377,7 @@ if __name__ == "__main__":
     parser.add_argument("--test", choices=["pair", "cpu", "off", "smoke", "kuda", "kuda-off",
                                            "force-cpu", "bounds", "masked", "pair-v2", "off-v2",
                                            "kuda-masked", "kuda-second", "all", "all-off"], default="pair")
-    parser.add_argument("--gemu", type=Path, default=Path("build-p3-qemu/gemu/gemu"))
+    parser.add_argument("--gemu", type=Path, default=Path("build-p4-qemu/gemu/gemu"))
+    add_options(parser)
     args = parser.parse_args()
-    verify(args.run, args.test, args.gemu)
+    verify(args.run, args.test, args.gemu, selected(parser, args))

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
 port=$root/ports/qemu
-build=${1:-build-p3-qemu}
+build=${1:-build-p4-qemu}
 jobs=${JOBS:-8}
 version=11.1.4
 digest=2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
@@ -64,5 +64,7 @@ if [[ ! -f obj/build.ninja ]]; then
         --disable-tools --disable-guest-agent --disable-debug-info "$@") > logs/configure.log 2>&1
 fi
 ninja -C obj -j "$jobs" qemu-system-aarch64 > logs/build.log 2>&1
+shasum -a 256 gemu/libgemu.a obj/qemu-system-aarch64 "$root/include/gemu/timing.h" \
+    "$port/gemu-v3d.c" "$port/$name.patch" > logs/link.sha256
 obj/qemu-system-aarch64 --version
 echo "$work/obj/qemu-system-aarch64"

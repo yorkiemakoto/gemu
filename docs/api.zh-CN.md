@@ -75,3 +75,7 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 | `gemu_mmio_query` | 无副作用。复制最近的提交令牌、状态、错误、步数和已完成波数。令牌仅供主机调度。 |
 | `gemu_mmio_step` | 指定令牌和正指令预算。令牌过期或已完成则无操作。出错时返回对应状态，并保留 `info.error` 和已写入数据。 |
 | `gemu_mmio_reset / destroy` | 取消任务并撤线，外部 RAM 归调用者。销毁前先移除宿主调度事件。 |
+
+## 可选 V3D 时序
+
+[Timing](../include/gemu/timing.hpp) 提供同步 C++20 接口 `run`、`replay`、`stats` 与 `reset`。[C11 扩展](../include/gemu/timing.h)提供配置、校验、`gemu_mmio_advance` 和 `gemu_mmio_timing`。虚拟时钟换算、事件截止时刻和适用范围见 [P4 指南](v3d-p4.zh-CN.md)。

@@ -48,6 +48,7 @@ struct Instruction {
 
 std::string location(size_t pc, uint64_t word);
 Instruction decode(uint64_t word, size_t pc);
+unsigned sources(Op op);
 std::string describe(const Instruction &inst);
 
 } // namespace gpuemu::v3d

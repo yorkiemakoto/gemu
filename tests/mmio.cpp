@@ -1,4 +1,5 @@
 #include <gemu/mmio.h>
+#include <gemu/timing.h>
 #include <gemu/trace.hpp>
 
 #include <algorithm>
@@ -46,6 +47,7 @@ struct Ram {
     uint64_t fail_read = 0, fail_write = 0;
     unsigned failed = 0;
     std::vector<Event> events;
+    std::vector<uint64_t> transfers;
     std::string error;
     gemu_mmio *dev = nullptr;
 
@@ -60,6 +62,7 @@ struct Ram {
     static int read_dma(void *user, uint64_t pa, void *dst, size_t bytes) {
         auto &r = *static_cast<Ram *>(user);
         const auto offset = pa - ram_base;
+        r.transfers.push_back(pa);
         ++r.sequence;
         if (pa == r.fail_read) { ++r.failed; return -1; }
         if (bytes != 4 || offset % 4 || offset >= r.data.size() * 4) return -1;
@@ -72,6 +75,7 @@ struct Ram {
     static int write_dma(void *user, uint64_t pa, const void *src, size_t bytes) {
         auto &r = *static_cast<Ram *>(user);
         const auto offset = pa - ram_base;
+        r.transfers.push_back(pa | (1ull << 63));
         ++r.sequence;
         if (pa == r.fail_write) { ++r.failed; return -1; }
         if (bytes != 4 || offset % 4 || offset < table || offset >= r.data.size() * 4) return -1;
@@ -442,6 +446,142 @@ void dma_faults(const Dispatch &d) {
     CHECK(!r.stores && r.events.empty());
 }
 
+void timing(const Dispatch &d) {
+    auto cfg = gemu_timing_default();
+    Ram plain;
+    plain.init();
+    plain.setup(d);
+    OK(gemu_mmio_step(plain.dev, plain.submit(d), UINT32_MAX));
+    uint64_t finish = 0;
+    gemu_timing_stats expected{};
+    for (auto budget : {1u, 19u, UINT32_MAX}) {
+        Ram r;
+        OK(gemu_mmio_set_timing(r.dev, &cfg));
+        r.init(); // resets preserve timing
+        r.setup(d);
+        auto id = r.submit(d);
+        CHECK(gemu_mmio_set_timing(r.dev, nullptr) == GEMU_INVALID_ARGUMENT);
+        CHECK(gemu_mmio_step(r.dev, id, 100) == GEMU_INVALID_ARGUMENT);
+        uint64_t next = 0;
+        CHECK(gemu_mmio_advance(r.dev, id, 0, 0, &next) == GEMU_INVALID_ARGUMENT);
+        CHECK(gemu_mmio_advance(r.dev, id, 0, 1, nullptr) == GEMU_INVALID_ARGUMENT);
+        OK(gemu_mmio_advance(r.dev, id + 1, UINT64_MAX, budget, &next));
+        CHECK(next == UINT64_MAX && !r.sequence);
+        uint64_t now = 0;
+        for (;;) {
+            const auto issued = r.info().steps;
+            OK(gemu_mmio_advance(r.dev, id, now, budget, &next));
+            CHECK(r.info().steps - issued <= budget);
+            if (next == UINT64_MAX) break;
+            CHECK(r.events.empty() && r.info().state == GEMU_MMIO_RUNNING && !r.read(core + 0x50));
+            CHECK(!finish || next <= finish);
+            if (budget == 1) {
+                CHECK(next > now);
+                const auto sequence = r.sequence;
+                uint64_t same;
+                OK(gemu_mmio_advance(r.dev, id, next - 1, budget, &same));
+                CHECK(next == same && r.sequence == sequence && r.events.empty());
+                now = next;
+            } else if (now < finish - 1) {
+                now = finish - 1;
+            } else if (next > now) {
+                CHECK(now + 1 == next && r.info().steps == 2099);
+                now = next;
+            }
+        }
+        gemu_timing_stats s;
+        OK(gemu_mmio_timing(r.dev, &s));
+        CHECK(s.cycles == now && s.issue_cycles == 2099 && s.stores == count && s.loads == count * 2);
+        if (!finish) { expected = s; finish = now; }
+        CHECK(finish == now && !std::memcmp(&s, &expected, sizeof s));
+        CHECK(r.info().state == GEMU_MMIO_COMPLETE && r.read(core + 0x900) == 16);
+        CHECK(r.transfers == plain.transfers && r.data == plain.data);
+        OK(gemu_mmio_advance(r.dev, id, 0, budget, &next));
+        CHECK(next == UINT64_MAX && r.transfers == plain.transfers);
+        r.expect_event(0, GEMU_IRQ_CORE0, 1, count);
+    }
+    Ram r;
+    r.init();
+    r.setup(d);
+    cfg.line_bytes = 6;
+    CHECK(gemu_mmio_set_timing(r.dev, &cfg) == GEMU_INVALID_ARGUMENT);
+    cfg = gemu_timing_default();
+    OK(gemu_mmio_set_timing(r.dev, &cfg));
+    const auto id = r.submit(d);
+    uint64_t next;
+    OK(gemu_mmio_advance(r.dev, id, finish / 2, UINT32_MAX, &next));
+    CHECK(next > finish / 2 && next <= finish && r.stores && r.stores < count);
+    CHECK(gemu_mmio_advance(r.dev, id, 1, 2, &next) == GEMU_INVALID_ARGUMENT);
+    const auto before = r.data;
+    OK(gemu_mmio_reset(r.dev));
+    gemu_timing_stats cleared;
+    OK(gemu_mmio_timing(r.dev, &cleared));
+    CHECK(!cleared.cycles && !cleared.transactions);
+    OK(gemu_mmio_advance(r.dev, id, UINT64_MAX, 1, &next));
+    CHECK(next == UINT64_MAX && before == r.data && r.events.empty());
+    r.init();
+    r.setup(d);
+    r.fail_write = ram_base + frame(14) + 2048;
+    auto fresh = r.submit(d);
+    OK(gemu_mmio_advance(r.dev, id, UINT64_MAX, UINT32_MAX, &next));
+    CHECK(next == UINT64_MAX && !r.info().steps);
+    CHECK(gemu_mmio_advance(r.dev, fresh, finish, UINT32_MAX, &next) == GEMU_MEMORY_FAULT);
+    CHECK(next == UINT64_MAX && r.failed == 1 && r.info().state == GEMU_MMIO_FAULT);
+    OK(gemu_mmio_advance(r.dev, fresh, UINT64_MAX, UINT32_MAX, &next));
+    CHECK(next == UINT64_MAX && r.failed == 1 && r.events.empty());
+    OK(gemu_mmio_set_timing(r.dev, nullptr));
+    CHECK(gemu_mmio_timing(r.dev, &cleared) == GEMU_INVALID_ARGUMENT);
+    CHECK(gemu_mmio_advance(r.dev, fresh, 0, 1, &next) == GEMU_INVALID_ARGUMENT);
+    std::printf("PASS timed MMIO cycles=%llu DMA identical at three budgets\n",
+                static_cast<unsigned long long>(finish));
+}
+
+void timed_packets(const Dispatch &d) {
+    constexpr uint64_t nop = 0x38003186bb03f000, sw = 0x38203186bb03f000;
+    constexpr uint64_t eidx = 0x39816184bb03f002, rmw = 0x3800318df903f143;
+    constexpr uint64_t response = 0x38833186bb03f000;
+    auto cfg = gemu_timing_default();
+    for (bool atomic : {true, false}) {
+        Ram r;
+        OK(gemu_mmio_set_timing(r.dev, &cfg));
+        for (bool cancel : {true, false}) {
+            r.init();
+            r.setup(d);
+            // RMW all lanes to one word, or issue a store on the last delay slot.
+            const uint64_t increment[] = {eidx, rmw, response, sw, sw, nop, sw, nop, nop};
+            const uint64_t store[] = {eidx, sw, sw, nop, sw, 0x3800318bf903f103, 0x3800318cf903f143};
+            const auto *program = atomic ? increment : store;
+            std::memcpy(r.at(frame(18) - 32), program, 32);
+            std::memcpy(r.at(frame(3)), program + 4, (atomic ? sizeof increment : sizeof store) - 32);
+            r.at(frame(6) - 16)[0] = output;
+            r.at(frame(6) - 16)[1] = 0xffffffc7;
+            r.write(core + 0x64, done);
+            uint32_t regs[] = {1 << 16, 1 << 16, 1 << 16, 0x110, 1, code | 5, uniforms, 0};
+            for (unsigned i = 1; i < 8; ++i) r.write(cfg0 + i * 4, regs[i]);
+            r.write(cfg0, regs[0]);
+            const auto id = r.info().submission;
+            uint64_t next;
+            OK(gemu_mmio_advance(r.dev, id, 50, 64, &next));
+            CHECK(next > 100 && next < 300 && r.stores == 0 && r.events.empty());
+            if (cancel) {
+                r.write(GEMU_V3D_SMS, 4);
+                OK(gemu_mmio_advance(r.dev, id, 1000, 64, &next));
+                CHECK(next == UINT64_MAX && !r.stores && r.events.empty());
+            } else {
+                const auto drain = next;
+                OK(gemu_mmio_advance(r.dev, id, drain - 1, 1, &next));
+                CHECK(next == drain && !r.stores);
+                OK(gemu_mmio_advance(r.dev, id, drain, 1, &next));
+                CHECK(r.stores == 16 && r.actual()[0] == (atomic ? guard + 16 : 15u));
+                if (atomic) CHECK(r.events.empty() && next == drain);
+                OK(gemu_mmio_advance(r.dev, id, 1000, 64, &next));
+                CHECK(next == UINT64_MAX && r.info().steps == (atomic ? 9u : 7u));
+                r.expect_event(0, GEMU_IRQ_CORE0, 1, 16);
+            }
+        }
+    }
+}
+
 void registers(const Dispatch &d) {
     Ram r;
     CHECK(gemu_mmio_create(nullptr, &r.dev) == GEMU_INVALID_ARGUMENT);
@@ -499,5 +639,7 @@ int main(int argc, char **argv) {
     else if (test == "reset") reset(d);
     else if (test == "pages") { page_fault(d, false); page_fault(d, true); }
     else if (test == "dma") dma_faults(d);
+    else if (test == "timing") timing(d);
+    else if (test == "packets") timed_packets(d);
     else return 1;
 }

@@ -146,12 +146,12 @@ class Board:
     def output(self):
         return self.get(frame(14) + 2048, 2048) + self.get(frame(7), 2048)
 
-    def submit(self):
+    def submit(self, status=1, config=CONFIG):
         for i in range(1, 8):
-            self.write(CFG + 4 * i, CONFIG[i])
-        self.write(CFG, CONFIG[0])
-        assert self.read(STATUS) & 15 == 1
-        assert tuple(self.read(0x8958 + 4 * i) for i in range(8)) == CONFIG
+            self.write(CFG + 4 * i, config[i])
+        self.write(CFG, config[0])
+        assert self.read(STATUS) & 15 == status
+        assert tuple(self.read(0x8958 + 4 * i) for i in range(8)) == config
 
     def ack(self):
         self.write(CORE + 0x58, DONE)
@@ -160,8 +160,9 @@ class Board:
 
 
 @contextmanager
-def machine(binary, log, label):
-    opts = options(label)
+def machine(binary, log, mode, extra=(), label=None):
+    opts = options(mode)
+    label = label or mode
     with ExitStack() as stack:
         work = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=log)))
         listeners = []
@@ -175,7 +176,7 @@ def machine(binary, log, label):
         args = [binary, *ARGS, "-machine", opts, "-accel", "qtest",
                 "-qtest", "unix:qt", "-qmp", "unix:qm", "-qtest-log", os.devnull,
                 "-trace", "enable=gemu_v3d_*", "-d", "guest_errors,invalid_mem",
-                "-D", log / f"{label}.trace"]
+                "-D", log / f"{label}.trace", *extra]
         proc = subprocess.Popen(args, cwd=work, stderr=stderr)
         try:
             streams = []
@@ -327,7 +328,7 @@ def main():
         sys.exit("run without Python -O")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--logs", type=Path, default=Path("build-p3-qemu/logs"))
+    parser.add_argument("--logs", type=Path, default=Path("build-p4-qemu/logs"))
     args = parser.parse_args()
     binary = args.binary.resolve()
     args.logs.mkdir(exist_ok=True, parents=True)
@@ -345,6 +346,7 @@ def main():
             assert "gemu_v3d_" not in trace and trace.count("region '(null)'") == 2
             print(f"PASS {mode}, unmapped window, no DTB node or IDENT")
     trace = (log / "on.trace").read_text()
+    assert "gemu_v3d_advance" not in trace and "gemu_v3d_timing" not in trace
     for addr, size in [(0, 1), (0, 2), (0, 8), (1, 4)]:
         assert f"Invalid write at addr {addr:#x}, size {size}, region 'gemu-v3d'" in trace
     for marker in ("unsupported MMIO write +0x8 ", "unsupported MMIO write +0x3fffc ",

@@ -14,6 +14,7 @@ GEMU 在 CPU 上执行 SIMD16 计算程序。无需 GPU，就能用独立的 CPU
 | [自动差分与性能分析（P2.5）](docs/v3d-p25.zh-CN.md) | Pi 5 KUDA、GEMU 原生执行、回放与 CPU 参考 | `examples/p25/batch.py` · `--profile` · `--events` |
 | [V3D 7.1 MMIO（P3.1–P3.3）](docs/v3d-p3.zh-CN.md) | 外部客体 RAM、4 KiB GPU 页表、CSD 分步执行、HUB 和 CORE0 电平中断 | [C11 ABI](include/gemu/mmio.h) · [示例](examples/p3/lanes.c) |
 | [QEMU virt 与 EwokOS（P3.4–P3.6）](ports/qemu/README.zh-CN.md) | 可选的进程内 SysBus 设备、QTest 和客体 IRQ 验证 | [构建](ports/qemu/build.sh) · [QTest](ports/qemu/qtest.py) · [客体验收](ports/qemu/accept.py) |
+| [V3D 时序（P4）](docs/v3d-p4.zh-CN.md) | 可选缓存、DRAM、流水线模型和虚拟时间完成事件 | `--timing` · [C11](include/gemu/timing.h) · [C++20](include/gemu/timing.hpp) |
 
 ## 构建与测试
 
@@ -68,8 +69,16 @@ PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.93
 
 JSON 记录包含 GEMU 执行的 2,099 条指令、2,006 次读和 1,003 次写。CSV 每行对应一次逻辑访存。两项功能默认关闭。
 
+## 对比冷暖缓存
+
+[P4 模型](docs/v3d-p4.zh-CN.md)根据解码后的指令和实际活动通道的访存地址估算周期，默认关闭，未经真机校准。随附加法样本在冷缓存下为 15,656 模拟周期，暖缓存下为 3,371 模拟周期，两次结果一致。
+
+```sh
+./build-release/gemu diff examples/p2/pi.gemutrace --timing build-release/pair-p4.jsonl --timing-set keep_cache=1 --timing-repeat 2
+```
+
 ## 适用范围
 
-P0 与 P1 同步执行。P2 设备队列由等待 Fence 的调用驱动。见 [Pi 5 加法记录](docs/v3d-p2.zh-CN.md)与[跨波、原子和三维派发对拍](docs/v3d-p23.zh-CN.md)。组内共享窗口仅在主机验证。[MMIO 设备](docs/v3d-p3.zh-CN.md)仅覆盖一条计算路径，不模拟渲染、完整 SoC 或硬件时序。步数无法预测 GPU 性能。
+P0 与 P1 同步执行。P2 设备队列由等待 Fence 的调用驱动。见 [Pi 5 加法记录](docs/v3d-p2.zh-CN.md)与[跨波、原子和三维派发对拍](docs/v3d-p23.zh-CN.md)。组内共享窗口仅在主机验证。[MMIO 设备](docs/v3d-p3.zh-CN.md)仅覆盖一条计算路径，不模拟渲染、完整 SoC 或周期精确的硬件时序。步数无法预测 GPU 性能。
 
 [执行模型](docs/architecture.zh-CN.md) · [库调用示例](docs/api.zh-CN.md) · [跟踪与排错](docs/debugging.zh-CN.md)

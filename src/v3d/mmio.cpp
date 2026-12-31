@@ -1,6 +1,7 @@
 #include <gemu/mmio.h>
 #include "execute.hpp"
 #include "mmu.hpp"
+#include "timing.hpp"
 #include "../call.hpp"
 
 #include <cinttypes>
@@ -65,6 +66,7 @@ struct gemu_mmio {
     gemu_mmio_info info{};
     v3d::Result result;
     std::unique_ptr<v3d::CsdRunner> runner;
+    std::unique_ptr<v3d::Timeline> model;
 
     bool busy() const {
         return info.state == GEMU_MMIO_QUEUED || info.state == GEMU_MMIO_RUNNING;
@@ -72,6 +74,7 @@ struct gemu_mmio {
 
     void reset() {
         runner.reset(); // discard pending stores without DMA
+        if (model) model->reset();
         result = {};
         info = {};
         staging = snapshot = {};
@@ -123,12 +126,17 @@ struct gemu_mmio {
                 info = {};
                 info.state = GEMU_MMIO_QUEUED;
                 info.submission = ++serial;
+                if (model) {
+                    model->begin();
+                    model->elapsed = 0;
+                }
             }
             return;
         }
         if (offset >= GEMU_MMUC_CONTROL && offset <= GEMU_MMU_DEBUG_INFO) {
             if (busy()) fail(GEMU_INVALID_ARGUMENT, "MMU reconfiguration while busy");
             mmu.write(offset, value);
+            if (model && offset == GEMU_MMU_PT_PA_BASE) model->invalidate();
             return;
         }
         if (offset < core && hub_irq.write(offset, value, bus, GEMU_IRQ_HUB)) return;
@@ -140,6 +148,7 @@ struct gemu_mmio {
             return;
         case core + GEMU_CTL_L2CACTL:
             if (value & ~7u || (value & 3) == 3) break;
+            if (model && !busy() && (value & 4)) model->invalidate();
             if (value & 3) l2 = value & 1;
             return;
         case core + GEMU_CTL_SLCACTL:
@@ -150,6 +159,7 @@ struct gemu_mmio {
         case core + GEMU_CTL_L2TCACTL:
             // Coherent DMA. Only TMUWCF and the driver's FLUSH/CLEAN modes.
             if (value != 0x100 && value != 1 && value != 5) break;
+            if (model && !busy() && (value & 1)) model->invalidate();
             l2t = value & 6;
             return;
         case GEMU_V3D_SMS + 0x400:
@@ -170,7 +180,7 @@ struct gemu_mmio {
             try {
                 if (!runner) {
                     runner = v3d::start_csd(snapshot.data(), mmu,
-                                             gemu_v3d_device()->default_max_steps, result);
+                                             gemu_v3d_device()->default_max_steps, result, model.get());
                     info.state = GEMU_MMIO_RUNNING;
                 }
                 finished = runner->advance(budget);
@@ -182,6 +192,7 @@ struct gemu_mmio {
         info.waves = result.waves;
         if (status != GEMU_OK) {
             runner.reset();
+            if (model) model->reset();
             info.state = GEMU_MMIO_FAULT;
             info.status = status;
             std::snprintf(info.error, sizeof info.error, "%s", last_error);
@@ -255,7 +266,41 @@ gemu_status gemu_mmio_query(const gemu_mmio *dev, gemu_mmio_info *out) {
 gemu_status gemu_mmio_step(gemu_mmio *dev, uint64_t submission, uint32_t budget) {
     return access_device(dev, [&] {
         if (!budget) fail(GEMU_INVALID_ARGUMENT, "zero MMIO step budget");
+        if (dev->model) fail(GEMU_INVALID_ARGUMENT, "timed device requires gemu_mmio_advance");
         if (dev->busy() && submission == dev->info.submission) dev->advance(budget);
+    });
+}
+
+gemu_status gemu_mmio_set_timing(gemu_mmio *dev, const gemu_timing_config *config) {
+    return access_device(dev, [&] {
+        if (dev->busy()) fail(GEMU_INVALID_ARGUMENT, "timing change while busy");
+        if (!config) { dev->model.reset(); return; }
+        if (gemu_timing_validate(config) != GEMU_OK)
+            fail(GEMU_INVALID_ARGUMENT, "%s", last_error);
+        dev->model = std::make_unique<v3d::Timeline>(*config);
+    });
+}
+
+gemu_status gemu_mmio_timing(const gemu_mmio *dev, gemu_timing_stats *out) {
+    return call([&] {
+        if (!dev || dev->entered || !out || !dev->model)
+            fail(GEMU_INVALID_ARGUMENT, "invalid timing query or timing disabled");
+        *out = dev->model->stats;
+    });
+}
+
+gemu_status gemu_mmio_advance(gemu_mmio *dev, uint64_t submission, uint64_t elapsed,
+                              uint32_t budget, uint64_t *next_cycle) {
+    if (next_cycle) *next_cycle = UINT64_MAX;
+    return access_device(dev, [&] {
+        if (!next_cycle || !budget || !dev->model)
+            fail(GEMU_INVALID_ARGUMENT, "invalid advance or timing disabled");
+        if (!dev->busy() || submission != dev->info.submission) return;
+        auto &model = *dev->model;
+        if (elapsed < model.elapsed) fail(GEMU_INVALID_ARGUMENT, "virtual time moved backwards");
+        model.elapsed = elapsed;
+        if (model.due()) dev->advance(budget);
+        if (dev->busy()) *next_cycle = model.stats.cycles;
     });
 }
 } // extern "C"

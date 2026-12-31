@@ -111,6 +111,8 @@ Op decode_mul(Slot &s, unsigned code) {
     reject("unsupported MUL opcode=" + std::to_string(code) + " D=" + std::to_string(s.y.value));
 }
 
+} // namespace
+
 unsigned sources(Op op) {
     switch (op) {
     case Op::nop: case Op::eidx: case Op::barrierid: case Op::tmuwt: return 0;
@@ -121,6 +123,7 @@ unsigned sources(Op op) {
     }
 }
 
+namespace {
 std::string destination(const Slot &s) {
     if (!s.magic) return "rf" + std::to_string(s.dest);
     switch (static_cast<Target>(s.dest)) {

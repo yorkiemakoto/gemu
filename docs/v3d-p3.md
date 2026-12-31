@@ -64,3 +64,5 @@ Only aligned little-endian 32-bit accesses are accepted in the [driver's 0x40000
 ## SysBus integration point
 
 Use one `gemu_mmio` per device. Pass relative offsets through a 4-byte little-endian MemoryRegion. Translate failed transactions to bus errors. Back DMA with checked guest address-space transactions and propagate failures. Wire the two IRQ callbacks to separate level outputs. The machine selects mapping and interrupt numbers. After a successful CFG0 write, query the submission token and schedule a bottom half or timer. In each callback call `gemu_mmio_step` with the saved token and a bounded budget. Reschedule only for that same active token. Reads never drive execution. Cancel scheduled callbacks on reset/unrealize and destroy only after cancellation. See the [QEMU 11.1.4 port](../ports/qemu/README.md) for the actual virt wiring, QTest and guest ISR evidence.
+
+For opt-in virtual time, use [P4 advance and deadline handling](v3d-p4.md) in place of functional stepping. The same token, reset, DMA and IRQ contracts apply.

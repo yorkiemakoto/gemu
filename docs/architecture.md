@@ -37,6 +37,8 @@ The [P2 device path](v3d-p2.md) queues mappings. At fence wait the device fetche
 
 [P3](v3d-p3.md) shares CSD decoding and the workgroup scheduler. CFG0 snapshots registers. Each step resumes the current group, wave, issue quantum and pending TMU stores, fetching instructions and uniforms on demand through the page table. Only the last successful DMA write permits a completion interrupt. Reset drops pending stores and invalidates the scheduling token.
 
+[P4](v3d-p4.md) optionally schedules issue and retirement using the same decoded operands, masks and TMU addresses. A per-wave scoreboard shares cache tags and a DRAM bus across the resident group. Virtual-time MMIO holds pending effects until due and completes only after the last modeled cycle.
+
 ## Fault boundary
 
 [AddressSpace](../src/memory.cpp) checks byte ranges, overflow and word alignment. V1 accesses stay within the region containing the bound slot address. QPU memory instructions supply their own 32-bit GPU addresses. The engines stop at a fault and retain prior stores. See [tracing and errors](debugging.md) for reproductions.

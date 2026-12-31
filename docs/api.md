@@ -75,3 +75,7 @@ Image, decoding and execution faults throw `std::runtime_error`. Prior stores su
 | `gemu_mmio_query` | Copies the latest submission token, state, error, steps and completed waves without advancing work. The token is for host scheduling only. |
 | `gemu_mmio_step` | Supply a token and a positive instruction budget. Stale or retired tokens are harmless. A fault returns its status and preserves `info.error` and earlier writes. |
 | `gemu_mmio_reset / destroy` | Cancel work and lower asserted lines. The caller owns RAM. Remove host scheduling events before destruction. |
+
+## Optional V3D timing
+
+[Timing](../include/gemu/timing.hpp) exposes synchronous C++20 `run`, `replay`, `stats` and `reset`. The [C11 extension](../include/gemu/timing.h) adds configuration, validation, `gemu_mmio_advance` and `gemu_mmio_timing`. See the [P4 guide](v3d-p4.md) for virtual clock conversion, deadlines and scope.

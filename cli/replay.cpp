@@ -1,5 +1,6 @@
 #include <gemu/trace.hpp>
 #include "profile.hpp"
+#include "timing.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -64,12 +65,14 @@ int replay_main(int argc, char **argv, bool diff) {
     bool trace = false, reverse = false;
     const char *output = nullptr;
     ProfileOptions opts;
+    TimingOptions timing;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg = argv[i];
         if (arg == "--trace") trace = true;
         else if (arg == "--reverse") reverse = true;
         else if (arg == "--dump" && !output && i + 1 < argc) output = argv[++i];
         else if (i + 1 < argc && opts.parse(arg, argv[i+1])) ++i;
+        else if (i + 1 < argc && timing.parse(arg, argv[i+1])) ++i;
         else throw std::runtime_error("invalid replay option or missing value: " + std::string(arg));
     }
     std::ifstream file(argv[0], std::ios::binary | std::ios::ate);
@@ -94,8 +97,9 @@ int replay_main(int argc, char **argv, bool diff) {
         std::cerr << std::dec << '\n';
     }
     auto profiler = opts.open();
+    TimingReport report(timing);
     if (profiler) d.csd = profiler->begin(d.csd, d.entry, reverse);
-    auto result = qpu::replay(d);
+    auto result = report.replay(d);
     if (profiler) profiler->finish();
     if (output) dump(output, result);
     size_t count = 0, writable = 0;

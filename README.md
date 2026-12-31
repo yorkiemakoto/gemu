@@ -14,6 +14,7 @@ GEMU runs SIMD16 compute programs on a CPU. Use it to test small kernels against
 | [Differential testing and profiling (P2.5)](docs/v3d-p25.md) | Pi 5 KUDA, native GEMU, replay and CPU reference | `examples/p25/batch.py` · `--profile` · `--events` |
 | [V3D 7.1 MMIO (P3.1–P3.3)](docs/v3d-p3.md) | Guest RAM, 4 KiB GPU pages, stepped CSD execution and level IRQs | [C11 ABI](include/gemu/mmio.h) · [example](examples/p3/lanes.c) |
 | [QEMU virt and EwokOS (P3.4–P3.6)](ports/qemu/README.md) | Optional in-process SysBus device, QTest and guest IRQ checks | [Build](ports/qemu/build.sh) · [QTest](ports/qemu/qtest.py) · [Guest tests](ports/qemu/accept.py) |
+| [V3D timing (P4)](docs/v3d-p4.md) | Optional cache, DRAM and pipeline model, virtual-time completion | `--timing` · [C11](include/gemu/timing.h) · [C++20](include/gemu/timing.hpp) |
 
 ## Build and test
 
@@ -68,8 +69,16 @@ The [P2.5 guide](docs/v3d-p25.md) reproduces two Pi runs with 16 dispatches and 
 
 The JSON record counts 2,099 GEMU instructions, 2,006 loads and 1,003 stores. The CSV contains one row per logical memory operation. Both options default to off.
 
+## Compare cold and warm caches
+
+The [P4 model](docs/v3d-p4.md) estimates cycles using the decoded instructions and active memory addresses. It is off by default and uncalibrated. The bundled addition gives 15,656 modeled cycles cold and 3,371 warm with identical results.
+
+```sh
+./build-release/gemu diff examples/p2/pi.gemutrace --timing build-release/pair-p4.jsonl --timing-set keep_cache=1 --timing-repeat 2
+```
+
 ## Scope
 
-P0 and P1 run synchronously. A fence wait drives the P2 device queue. See the [Pi 5 addition record](docs/v3d-p2.md) and [Pi 5 workgroup, atomic and 3D checks](docs/v3d-p23.md). The group-private memory window has host coverage only. The [MMIO device](docs/v3d-p3.md) covers one compute path. Rendering, a complete SoC and hardware timing are outside its scope. Step counts cannot predict GPU performance.
+P0 and P1 run synchronously. A fence wait drives the P2 device queue. See the [Pi 5 addition record](docs/v3d-p2.md) and [Pi 5 workgroup, atomic and 3D checks](docs/v3d-p23.md). The group-private memory window has host coverage only. The [MMIO device](docs/v3d-p3.md) covers one compute path. Rendering, a complete SoC and cycle-accurate hardware timing are outside its scope. Step counts cannot predict GPU performance.
 
 [Execution model](docs/architecture.md) · [Library examples](docs/api.md) · [Tracing and errors](docs/debugging.md)

@@ -69,6 +69,9 @@ add_test(NAME cli.compat COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:gemu>"
          WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 
 add_executable(v3d_unit v3d.cpp)
+add_executable(timing_unit timing.cpp)
+target_link_libraries(timing_unit PRIVATE gemu_lib)
+add_test(NAME v3d.timing COMMAND timing_unit)
 target_link_libraries(v3d_unit PRIVATE gemu_lib)
 foreach(case alu predicates control memory faults barriers atomics)
     add_test(NAME v3d.${case} COMMAND v3d_unit ${case})
@@ -141,9 +144,10 @@ set(pi_trace "${PROJECT_SOURCE_DIR}/examples/p2/pi.gemutrace")
 add_executable(mmio_c11 "${PROJECT_SOURCE_DIR}/examples/p3/lanes.c")
 target_link_libraries(mmio_c11 PRIVATE gemu_lib)
 add_test(NAME abi.mmio COMMAND mmio_c11 "${v3d_dir}/lanes.bin")
+add_test(NAME abi.timing COMMAND mmio_c11 "${v3d_dir}/lanes.bin" --timing)
 add_executable(mmio_unit mmio.cpp)
 target_link_libraries(mmio_unit PRIVATE gemu_lib)
-foreach(case registers pair_add irq reset pages dma)
+foreach(case registers pair_add irq reset pages dma timing packets)
     add_test(NAME v3d.mmio.${case} COMMAND mmio_unit ${case} "${pi_trace}")
 endforeach()
 add_executable(device_c11 device.c)
@@ -162,6 +166,8 @@ find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME v3d.profile COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/profile.py" "$<TARGET_FILE:gemu>")
+    add_test(NAME cli.timing COMMAND "${Python3_EXECUTABLE}" -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/timing.py" "$<TARGET_FILE:gemu>")
     add_test(NAME cli.batch_policy COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/batch.py")
     add_test(NAME cli.pi_reference COMMAND "${Python3_EXECUTABLE}"

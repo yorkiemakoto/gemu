@@ -104,7 +104,7 @@
      object_class_property_set_description(oc, "highmem",
 --- a/hw/arm/trace-events
 +++ b/hw/arm/trace-events
-@@ -96,3 +96,10 @@
+@@ -96,3 +96,12 @@
 
  # bcm2838.c
  bcm2838_gic_set_irq(int irq, int level) "gic irq:%d lvl:%d"
@@ -115,6 +115,8 @@
 +gemu_v3d_retire(uint64_t token, int status, uint64_t steps, uint32_t waves, uint64_t stores) "token=%" PRIu64 " status=%d steps=%" PRIu64 " waves=%u stores=%" PRIu64
 +gemu_v3d_irq(uint64_t token, int core, int level, uint64_t stores) "token=%" PRIu64 " core=%d level=%d stores=%" PRIu64
 +gemu_v3d_dma(uint64_t token, bool write, uint64_t pa, uint32_t data) "token=%" PRIu64 " write=%d pa=0x%" PRIx64 " data=0x%08x"
++gemu_v3d_advance(uint64_t token, uint64_t ns, uint64_t elapsed, uint64_t next, uint32_t mhz, uint32_t budget) "token=%" PRIu64 " ns=%" PRIu64 " elapsed=%" PRIu64 " next=%" PRIu64 " mhz=%u budget=%u"
++gemu_v3d_timing(uint64_t token, uint64_t cycles, uint64_t ns, uint64_t mem, uint64_t pipe, uint64_t busy, uint64_t misses) "token=%" PRIu64 " cycles=%" PRIu64 " retire_ns=%" PRIu64 " memory=%" PRIu64 " pipeline=%" PRIu64 " dram_busy=%" PRIu64 " l1_misses=%" PRIu64
 --- a/hw/arm/meson.build
 +++ b/hw/arm/meson.build
 @@ -1,5 +1,6 @@

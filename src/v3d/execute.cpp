@@ -1,6 +1,7 @@
 #include "decode.hpp"
 #include "../error.hpp"
 #include "execute.hpp"
+#include "timing.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -8,6 +9,7 @@
 #include <deque>
 #include <iomanip>
 #include <ostream>
+#include <optional>
 
 namespace gpuemu::v3d {
 namespace {
@@ -46,6 +48,9 @@ struct Streams {
 };
 
 struct Wave {
+    struct Atomic { Output address; unsigned op; };
+    std::optional<Atomic> deferred;
+    Timeline *model = nullptr;
     Observer observer{};
     gemu_event event{};
     std::ostream *trace = nullptr;
@@ -56,6 +61,12 @@ struct Wave {
     size_t barrier_pc = 0;
     uint64_t barrier_word = 0;
     uint32_t round = 0;
+
+    [[noreturn]] void fault(const std::string &reason, gemu_status status = GEMU_INVALID_INSTRUCTION) {
+        const auto detail = "group=" + std::to_string(event.group) + " wave=" + std::to_string(event.wave) +
+               " " + location(pc, event.instruction) + ": " + reason;
+        fail(status, "%s", detail.c_str());
+    }
 
     bool waiting() const { return syncing && !switch_delay; }
 
@@ -240,6 +251,29 @@ Output evaluate(const Wave &w, const Slot &s) {
     return out;
 }
 
+void atomic(Wave &w, WordMemory &memory, const Output &out, unsigned op) {
+    Vector old{};
+    for (unsigned lane = 0; lane < 16; ++lane) {
+        if (!(out.mask & (1u << lane))) continue;
+        const auto addr = out.values[lane];
+        try {
+            old[lane] = memory.load(addr, 0);
+            uint32_t next = old[lane];
+            if (w.data.empty()) next += op == 8 ? 1u : UINT32_MAX;
+            else if (op == 0) next += w.data.front()[lane];
+            else if (op == 8) next &= w.data.front()[lane];
+            else next |= w.data.front()[lane];
+            memory.store(addr, 0, next);
+            w.report(GEMU_ATOMIC_OLD, lane, addr, old[lane]);
+            w.report(GEMU_STORE, lane, addr, next);
+        } catch (const Fault &f) {
+            fail(f.status, "TMU atomic lane=%u %s", lane, f.message);
+        }
+    }
+    w.reads.push_back(old);
+    w.data.clear();
+}
+
 void tmu(Wave &w, WordMemory &memory, const Output &out, uint32_t config) {
     // TMUAU: bits 6:3 select the op. No TMUD means READ_INC/DEC,
     // one TMUD selects a write operation. Both return the previous word.
@@ -249,26 +283,14 @@ void tmu(Wave &w, WordMemory &memory, const Output &out, uint32_t config) {
             reject("unsupported atomic TMUD count or cache request");
         if (w.reads.size() == 16) reject("TMU read queue overflow");
         w.drain(memory);
-        Vector old{};
-        for (unsigned lane = 0; lane < 16; ++lane) {
-            if (!(out.mask & (1u << lane))) continue;
-            const auto addr = out.values[lane];
-            try {
-                old[lane] = memory.load(addr, 0);
-                uint32_t next = old[lane];
-                if (w.data.empty()) next += op == 8 ? 1u : UINT32_MAX;
-                else if (op == 0) next += w.data.front()[lane];
-                else if (op == 8) next &= w.data.front()[lane];
-                else next |= w.data.front()[lane];
-                memory.store(addr, 0, next);
-                w.report(GEMU_ATOMIC_OLD, lane, addr, old[lane]);
-                w.report(GEMU_STORE, lane, addr, next);
-            } catch (const Fault &f) {
-                fail(f.status, "TMU atomic lane=%u %s", lane, f.message);
+        if (w.model) {
+            w.model->memory(w.event.wave, Access::atomic, out.values, out.mask, 1);
+            if (!w.model->due()) {
+                w.deferred = Wave::Atomic{out, op};
+                return;
             }
         }
-        w.reads.push_back(old);
-        w.data.clear();
+        atomic(w, memory, out, op);
         return;
     }
     unsigned width = config & 7;
@@ -307,6 +329,8 @@ void tmu(Wave &w, WordMemory &memory, const Output &out, uint32_t config) {
         }
         if (!store) w.reads.push_back(result);
     }
+    if (w.model) w.model->memory(w.event.wave, store ? Access::store : Access::load,
+                                 out.values, out.mask, width);
     w.data.clear();
 }
 
@@ -367,6 +391,7 @@ void issue(const Streams &streams, Wave &w, const Instruction &i) {
         if (w.unifa > UINT32_MAX) reject("UNIFA address overflow");
         w.drain(memory);
         scalar = memory.load(w.unifa, 0);
+        if (w.model) w.model->memory(w.event.wave, Access::unifa, {uint32_t(w.unifa)}, 1, 1);
         w.report(GEMU_LOAD, UINT32_MAX, uint32_t(w.unifa), scalar);
         w.unifa += 4;
     }
@@ -376,33 +401,49 @@ void issue(const Streams &streams, Wave &w, const Instruction &i) {
     if (i.ldtmu) w.rf[i.signal_dest] = response;
 }
 
-void step(const Streams &streams, Wave &w, uint64_t limit, Result &result) {
-    auto &memory = streams.memory;
-    auto fault = [&](const std::string &reason, gemu_status status = GEMU_INVALID_INSTRUCTION) {
-        const auto detail = "group=" + std::to_string(w.event.group) + " wave=" + std::to_string(w.event.wave) +
-               " " + location(w.pc, w.event.instruction) + ": " + reason;
-        fail(status, "%s", detail.c_str());
-    };
+// Keep a fetched instruction across a dependency stall. Guest fetches are
+// real DMA: neither retry them nor fetch past the virtual time boundary.
+struct Pending {
+    std::optional<Instruction> instruction;
+    uint32_t masks = 0;
+    bool retiring = false;
+};
+
+bool issue_step(const Streams &streams, Wave &w, uint64_t limit, Result &result, Pending &pending) {
     if (result.steps == limit) {
         if (!streams.code.empty()) w.event.instruction = streams.program.code[w.pc];
         else fail(GEMU_STEP_LIMIT, "group=%u wave=%u pc=%zu step limit reached",
                   w.event.group, w.event.wave, w.pc);
-        fault("step limit reached", GEMU_STEP_LIMIT);
+        w.fault("step limit reached", GEMU_STEP_LIMIT);
     }
     w.event.pc = uint32_t(w.pc);
     Instruction i;
-    try {
-        i = streams.fetch(w.pc, w.event.instruction);
-    } catch (const Fault &f) {
-        fail(f.status, "group=%u wave=%u pc=%zu fetch: %s",
-             w.event.group, w.event.wave, w.pc, f.message);
+    if (pending.instruction) {
+        i = *pending.instruction;
+        pending.instruction.reset();
+    } else {
+        try {
+            i = streams.fetch(w.pc, w.event.instruction);
+        } catch (const Fault &f) {
+            fail(f.status, "group=%u wave=%u pc=%zu fetch: %s",
+                 w.event.group, w.event.wave, w.pc, f.message);
+        }
+        if (w.observer.emit || w.model) {
+            auto lanes = [&](const Slot &s) {
+                return s.op == Op::nop ? 0u : w.active & w.predicate(s.predicate);
+            };
+            pending.masks = lanes(i.add) | (lanes(i.mul) << 16);
+        }
+        if (w.model) {
+            w.model->prepare(w.event.wave, i, pending.masks, w.ending == 1);
+            if (!w.model->due()) {
+                pending.instruction = i;
+                return false;
+            }
+        }
     }
-    if (w.observer.emit) {
-        auto lanes = [&](const Slot &s) {
-            return s.op == Op::nop ? 0u : w.active & w.predicate(s.predicate);
-        };
-        w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, lanes(i.add) | (lanes(i.mul) << 16));
-    }
+    if (w.model) w.model->issue(w.event.wave, i, pending.masks);
+    if (w.observer.emit) w.report(GEMU_INSTRUCTION, UINT32_MAX, 0, pending.masks);
     if (w.trace)
         *w.trace << "group=" << w.event.group << " wave=" << w.event.wave << " u=" << w.uniform
                  << " A=0x" << std::hex << w.a << std::dec << ' ' << location(w.pc, w.event.instruction)
@@ -447,32 +488,65 @@ void step(const Streams &streams, Wave &w, uint64_t limit, Result &result) {
             issue(streams, w, i);
         }
     } catch (const Fault &f) {
-        fault(f.message, f.status);
+        w.fault(f.message, f.status);
     } catch (const std::runtime_error &e) {
-        fault(e.what());
+        w.fault(e.what());
     }
-    if (w.switch_delay && --w.switch_delay == 0) w.rtop.fill(0);
-    ++result.steps;
-    if (w.ending && --w.ending == 0) {
-        if (!w.data.empty() || !w.reads.empty()) fault("unconsumed TMU data at thread end");
+    return !w.deferred;
+}
+
+bool step(const Streams &streams, Wave &w, uint64_t limit, Result &result, Pending &pending) {
+    auto &memory = streams.memory;
+    auto end = [&] {
         w.drain(memory);
         w.done = true;
         result.last_rf = w.rf;
         ++result.waves;
-        return;
+        pending.retiring = false;
+    };
+    if (pending.retiring) { end(); return true; }
+    // RMW effects occur together at the end of the modeled packet. Never
+    // re-execute its ALUs, read the configuration twice or issue past it.
+    if (w.deferred) {
+        try {
+            atomic(w, memory, w.deferred->address, w.deferred->op);
+        } catch (const Fault &f) {
+            w.fault(f.message, f.status);
+        }
+        w.deferred.reset();
+    } else if (!issue_step(streams, w, limit, result, pending)) return false;
+    if (w.switch_delay && --w.switch_delay == 0) {
+        w.rtop.fill(0);
+        if (w.model) w.model->clear_rtop(w.event.wave);
+    }
+    ++result.steps;
+    if (w.ending && --w.ending == 0) {
+        if (!w.data.empty() || !w.reads.empty()) w.fault("unconsumed TMU data at thread end");
+        if (w.model && !w.stores.empty()) {
+            w.model->end_store(w.event.wave);
+            if (!w.model->due()) {
+                pending.retiring = true;
+                return false;
+            }
+        }
+        end();
+        return true;
     }
     const auto next = w.delay && --w.delay == 0 ? w.target : w.pc + 1;
-    if (next >= streams.instructions()) fault("missing thread end or delay slot");
+    if (next >= streams.instructions()) w.fault("missing thread end or delay slot");
     w.pc = next;
     if (w.waiting()) {
         w.event.pc = uint32_t(w.barrier_pc);
         w.event.instruction = w.barrier_word;
         w.report(GEMU_BARRIER_WAIT, UINT32_MAX, 0, w.round);
     }
+    return true;
 }
 
 struct Group {
     std::vector<Wave> waves;
+    Pending pending;
+    Timeline *model = nullptr;
     unsigned cursor = 0, issued = 0;
 
     void begin(const Program &p, uint32_t group, Observer observer, std::ostream *trace);
@@ -486,8 +560,10 @@ void Group::begin(const Program &p, uint32_t group, Observer observer, std::ostr
     const auto count = (p.local_size + 15) / 16;
     waves.clear();
     waves.resize(count);
+    if (model) model->group(p);
     for (uint32_t index = 0; index < count; ++index) {
         auto &w = waves[index];
+        w.model = model;
         w.observer = observer;
         w.trace = trace;
         w.event.group = group;
@@ -511,8 +587,8 @@ bool Group::advance(const Streams &streams, uint64_t limit, Result &result, uint
         while (cursor < count) {
             auto &w = waves[p.reverse ? count - 1 - cursor : cursor];
             while (issued < quantum && !w.done && !w.waiting()) {
-                if (!budget) return false;
-                step(streams, w, limit, result);
+                if (!budget || (model && !model->due())) return false;
+                if (!step(streams, w, limit, result, pending)) return false;
                 --budget;
                 ++issued;
             }
@@ -533,8 +609,12 @@ bool Group::advance(const Streams &streams, uint64_t limit, Result &result, uint
                      w.event.group, w.event.wave, w.barrier_pc, w.round,
                      first->event.wave, first->barrier_pc);
         }
-        if (done == count) return true;
+        if (done == count) {
+            if (model) model->synchronize(false);
+            return true;
+        }
         if (waiting == count) {
+            if (model) model->synchronize(true);
             for (auto &w : waves) {
                 w.report(GEMU_BARRIER_RELEASE, UINT32_MAX, 0, w.round);
                 ++w.round;
@@ -558,9 +638,10 @@ class GuestCsd final : public CsdRunner {
     uint32_t next = 0;
 
 public:
-    GuestCsd(const uint32_t cfg[8], WordMemory &memory, uint64_t max_steps, Result &out)
+    GuestCsd(const uint32_t cfg[8], WordMemory &memory, uint64_t max_steps, Result &out,
+             Timeline *model)
         : program(decode_csd(cfg)), streams{program, memory, {}, cfg[5] & ~7u, cfg[6]},
-          limit(max_steps), result(out) {}
+          limit(max_steps), result(out) { group.model = model; }
 
     bool advance(uint64_t budget) override {
         const auto total = program.groups * program.groups_y * program.groups_z;
@@ -571,18 +652,18 @@ public:
             group.waves.clear();
             ++next;
         }
-        return true;
+        return !group.model || group.model->due();
     }
 };
 } // namespace
 
 std::unique_ptr<CsdRunner> start_csd(const uint32_t cfg[8], WordMemory &memory,
-                                     uint64_t limit, Result &result) {
-    return std::make_unique<GuestCsd>(cfg, memory, limit, result);
+                                     uint64_t limit, Result &result, Timeline *model) {
+    return std::make_unique<GuestCsd>(cfg, memory, limit, result, model);
 }
 
 void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &result,
-             Observer observer, std::ostream *trace) {
+             Observer observer, std::ostream *trace, Timeline *model) {
     if (p.code.empty() || p.code.size() > 65536 || !p.groups || p.groups > 65535 ||
         !p.groups_y || p.groups_y > 65535 || !p.groups_z || p.groups_z > 65535 ||
         !p.local_size || p.local_size > 256 || !limit ||
@@ -601,6 +682,7 @@ void execute(const Program &p, AddressSpace &memory, uint64_t limit, Result &res
     for (uint32_t g = 0; g < total; ++g) {
         std::fill(shared.begin(), shared.end(), 0);
         Group group;
+        group.model = model;
         group.begin(p, p.reverse ? total - 1 - g : g, observer, trace);
         uint64_t budget = UINT64_MAX;
         try {
@@ -619,8 +701,8 @@ Result run(const Program &p, std::span<const Buffer> buffers, uint64_t limit, st
     return run_observed(p, buffers, limit, trace, nullptr, nullptr);
 }
 
-Result run_observed(const Program &p, std::span<const Buffer> buffers, uint64_t limit,
-                    std::ostream *trace, gemu_observer observe, void *user) {
+static Result run_impl(const Program &p, std::span<const Buffer> buffers, uint64_t limit,
+                       std::ostream *trace, gemu_observer observe, void *user, Timeline *model) {
     AddressSpace memory(256ull << 20);
     for (auto buffer : buffers) {
         if (buffer.address % 4 || buffer.words.size() > ((1ull << 32) - buffer.address) / 4)
@@ -633,11 +715,27 @@ Result run_observed(const Program &p, std::span<const Buffer> buffers, uint64_t 
     }
     Result result;
     try {
-        execute(p, memory, limit, result, {observe, user}, trace);
+        execute(p, memory, limit, result, {observe, user}, trace, model);
     } catch (const Fault &f) {
         reject(f.message);
     }
     return result;
+}
+
+Result run_observed(const Program &p, std::span<const Buffer> buffers, uint64_t limit,
+                    std::ostream *trace, gemu_observer observe, void *user) {
+    return run_impl(p, buffers, limit, trace, observe, user, nullptr);
+}
+
+Result Timing::run(const Program &p, std::span<const Buffer> buffers, uint64_t limit,
+                   std::ostream *trace, gemu_observer observe, void *user) {
+    model->begin();
+    try {
+        return run_impl(p, buffers, limit, trace, observe, user, model.get());
+    } catch (...) {
+        reset();
+        throw;
+    }
 }
 
 } // namespace gpuemu::v3d

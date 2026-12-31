@@ -34,9 +34,9 @@ endif()
 # target and a standalone artifact for clients linking outside CMake.
 add_library(gemu_objects OBJECT src/gemu.cpp src/api.cpp src/memory.cpp src/v1.cpp src/interpreter.cpp
             src/v3d/device.cpp src/v3d/trace.cpp src/v3d/decode.cpp src/v3d/execute.cpp src/v3d/image.cpp
-            src/v3d/profile.cpp src/v3d/mmio.cpp src/v3d/mmu.cpp)
+            src/v3d/profile.cpp src/v3d/mmio.cpp src/v3d/mmu.cpp src/v3d/timing.cpp)
 target_include_directories(gemu_objects PRIVATE src include)
-add_library(gemu_cli_objects OBJECT cli/main.cpp cli/v3d.cpp cli/replay.cpp)
+add_library(gemu_cli_objects OBJECT cli/main.cpp cli/v3d.cpp cli/replay.cpp cli/timing.cpp)
 target_include_directories(gemu_cli_objects PRIVATE include)
 
 foreach(name IN ITEMS gemu gpuemu)

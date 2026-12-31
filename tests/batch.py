@@ -62,6 +62,8 @@ def main(root, build, images):
         return json.loads((out / "summary.json").read_text())["samples"]
 
     reports = run("valid", 0, a, b)
+    subprocess.run([sys.executable, "-B", suite.parent / "p4/compare.py", build / "gemu",
+                    root / "valid", root / "timed"], check=True)
     check(len(reports) == 2 and all(r["words_per_layer"] == 135168 for r in reports), "size")
     # The live KUDA client must produce the same readback and request log
     # without the profiling observer. Keep all archived samples untouched.

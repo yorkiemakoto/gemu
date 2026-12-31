@@ -64,3 +64,5 @@ PASS contained group=4 wave=0 pc=25 word=0x3808318c3803f00c: TMU lane=0 read-onl
 ## SysBus 接入点
 
 每个设备实例创建一个 `gemu_mmio`。通过 4 字节小端 MemoryRegion 传入相对偏移，将失败事务转换为总线错误。DMA 使用可检查结果的客体地址空间事务并向上传递失败。将两个 IRQ 回调接到独立的电平输出，映射地址和中断号由机器选择。成功写 CFG0 后查询提交令牌，调度 bottom half 或定时器。每次用保存的令牌和有限预算调用 `gemu_mmio_step`。仅在同一令牌仍活动时继续调度。读取寄存器不会推进执行。复位或卸载时取消已调度回调，取消后才销毁。实际的 virt 布线、QTest 和客体 ISR 证据见 [QEMU 11.1.4 适配](../ports/qemu/README.zh-CN.md)。
+
+启用虚拟时间时，按 [P4 推进与截止时刻约定](v3d-p4.zh-CN.md)调度，替代功能步进。令牌、复位、DMA 和 IRQ 的约定保持不变。

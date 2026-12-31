@@ -1,6 +1,7 @@
 #include <gemu/trace.hpp>
 #include "image.hpp"
 #include "decode.hpp"
+#include "timing.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -135,12 +136,25 @@ Capture parse_trace(std::span<const uint8_t> bytes) {
     return capture;
 }
 
-Replay replay(const Dispatch &d) {
+Replay replay(const Dispatch &d) { return replay_impl(d, nullptr); }
+
+Replay Timing::replay(const Dispatch &d) {
+    model->begin();
+    try {
+        return replay_impl(d, model.get());
+    } catch (...) {
+        reset();
+        throw;
+    }
+}
+
+Replay replay_impl(const Dispatch &d, Timeline *model) {
     if (d.code.size() != d.csd.code_bytes / 8 || d.uniforms.size() != d.csd.uniform_bytes / 4)
         reject("inconsistent replay code or uniform length");
     gemu_v3d_context *raw = nullptr;
     check(gemu_v3d_create(gemu_v3d_device(), &raw));
     std::unique_ptr<gemu_v3d_context, decltype(&gemu_v3d_destroy)> ctx(raw, gemu_v3d_destroy);
+    attach_timeline(raw, model);
     auto upload = [&](uint32_t va, unsigned flags, const void *data, size_t size) {
         gemu_bo handle;
         check(gemu_bo_alloc(raw, va, std::max(size_t{4}, size), flags, &handle));

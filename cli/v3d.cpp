@@ -1,5 +1,6 @@
 #include <gemu/v3d.hpp>
 #include "profile.hpp"
+#include "timing.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -45,7 +46,10 @@ constexpr char usage[] =
     "  --trace         Print instructions to stderr before execution.\n"
     "  --profile PATH  Write one JSON object per dispatch to a new file.\n"
     "  --line-size N   Profile line bytes, decimal power of two 4..4096 (64).\n"
-    "  --events PATH   Stream memory operations to a new CSV file.";
+    "  --events PATH   Stream memory operations to a new CSV file.\n"
+    "  --timing PATH   Write uncalibrated cycle estimates to a new JSONL file.\n"
+    "  --timing-set KEY=N  Set a timing.h field (decimal, repeatable).\n"
+    "  --timing-repeat N   Run each job 1..1000 times with fresh input bytes.";
 
 [[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
 
@@ -79,6 +83,7 @@ struct Mapping {
 
 struct Options {
     ProfileOptions profile;
+    TimingOptions timing;
     std::string entry, check;
     Words args, uniforms;
     std::vector<Mapping> buffers;
@@ -101,6 +106,7 @@ Options parse(int argc, char **argv) {
         if (++i == argc) fail("missing value for " + std::string(flag));
         const std::string_view value(argv[i]);
         if (opts.profile.parse(flag, argv[i])) continue;
+        if (opts.timing.parse(flag, argv[i])) continue;
         if (flag == "--entry") opts.entry = value;
         else if (flag == "--check") opts.check = value;
         else if (flag == "--size") { opts.n = number(value); size_set = true; }
@@ -184,14 +190,16 @@ std::vector<uint64_t> raw_code(const std::vector<uint8_t> &file, bool hex) {
 struct Runner {
     const Options &opts;
     std::unique_ptr<qpu::Profiler> profiler;
+    TimingReport timing;
     uint64_t steps = 0, waves = 0, groups = 0, passes = 0;
 
     void execute(const qpu::Program &program, std::span<const qpu::Buffer> buffers) {
         if (steps >= opts.limit) fail("step budget exhausted before next dispatch");
         gemu_csd job{};
-        if (profiler) job = profiler->begin({}, opts.entry.empty() ? "raw" : opts.entry, program.reverse);
-        auto result = qpu::run_observed(program, buffers, opts.limit - steps,
-                                        opts.trace ? &std::cerr : nullptr, job.observe, job.user);
+        const std::string_view entry = opts.entry.empty() ? "raw" : opts.entry.c_str();
+        if (profiler) job = profiler->begin({}, entry, program.reverse);
+        auto result = timing.run(entry, program, buffers, opts.limit - steps,
+                                 opts.trace ? &std::cerr : nullptr, job);
         if (profiler) profiler->finish();
         steps += result.steps;
         waves += result.waves;
@@ -357,6 +365,7 @@ int v3d_main(int argc, char **argv) {
     auto opts = parse(argc, argv);
     auto file = read_file(argv[1]);
     if (std::string_view(argv[0]) == "disasm") {
+        if (opts.timing.requested()) fail("timing requires execution");
         if (opts.profile.summary || opts.profile.events || opts.profile.configured)
             fail("profiling requires execution");
         auto code = opts.entry.empty() ? raw_code(file, opts.hex) : qpu::extract(file, opts.entry);
@@ -365,7 +374,7 @@ int v3d_main(int argc, char **argv) {
         return 0;
     }
 
-    Runner runner{opts, opts.profile.open()};
+    Runner runner{opts, opts.profile.open(), TimingReport(opts.timing)};
     if (!opts.check.empty()) {
         verify(file, runner);
     } else {

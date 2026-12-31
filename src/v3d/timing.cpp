@@ -1,0 +1,332 @@
+#include "timing.hpp"
+#include "../call.hpp"
+
+#include <algorithm>
+#include <bit>
+
+namespace {
+const char *invalid(const gemu_timing_config &c) {
+    if (!c.clock_mhz || c.clock_mhz > 10000 || c.keep_cache > 1)
+        return "expected clock_mhz 1..10000 and keep_cache 0 or 1";
+    if (!std::has_single_bit(c.line_bytes) || c.line_bytes < 4 || c.line_bytes > 4096)
+        return "line_bytes must be a power of two from 4 to 4096";
+    auto geometry = [](uint32_t sets, uint32_t ways) {
+        return std::has_single_bit(sets) && ways && ways <= 32 &&
+               uint64_t(sets) * ways <= 1u << 20;
+    };
+    if (!geometry(c.l1_sets, c.l1_ways) || !geometry(c.l2_sets, c.l2_ways))
+        return "expected power-of-two cache sets, 1..32 ways, at most 1048576 lines per cache";
+    if (!c.dram_outstanding || c.dram_outstanding > 256 ||
+        !c.dram_bytes_per_cycle || c.dram_bytes_per_cycle > 4096)
+        return "expected dram_outstanding 1..256 and dram_bytes_per_cycle 1..4096";
+    for (auto v : {c.l1_latency, c.l2_latency, c.dram_latency, c.add_latency, c.mul_latency,
+                   c.sfu_latency, c.add_interval, c.mul_interval, c.sfu_interval,
+                   c.shared_latency, c.atomic_latency, c.barrier_latency})
+        if (!v || v > 1000000) return "latencies and intervals must be 1..1000000 cycles";
+    return nullptr;
+}
+
+bool special(gpuemu::v3d::Op op) {
+    using gpuemu::v3d::Op;
+    return op == Op::recip || op == Op::rsqrt || op == Op::log || op == Op::exp;
+}
+} // namespace
+
+extern "C" gemu_timing_config gemu_timing_default(void) {
+    return {
+        .clock_mhz = 1000, .keep_cache = 0,
+        .line_bytes = 64, .l1_sets = 64, .l1_ways = 4, .l2_sets = 512, .l2_ways = 8,
+        .l1_latency = 3, .l2_latency = 12, .dram_latency = 80,
+        .dram_bytes_per_cycle = 16, .dram_outstanding = 8,
+        .add_latency = 2, .mul_latency = 3, .sfu_latency = 8,
+        .add_interval = 1, .mul_interval = 1, .sfu_interval = 4,
+        .shared_latency = 2, .atomic_latency = 4, .barrier_latency = 6
+    };
+}
+
+extern "C" gemu_status gemu_timing_validate(const gemu_timing_config *config) {
+    return gpuemu::call([&] {
+        if (!config) gpuemu::fail(GEMU_INVALID_ARGUMENT, "null timing config");
+        if (auto why = invalid(*config)) gpuemu::fail(GEMU_INVALID_ARGUMENT, "%s", why);
+    });
+}
+
+namespace gpuemu::v3d {
+
+Timing::Timing(const gemu_timing_config &config) : model(std::make_unique<Timeline>(config)) {}
+Timing::~Timing() = default;
+void Timing::reset() { model->reset(); }
+gemu_timing_stats Timing::stats() const { return model->stats; }
+
+Timeline::Timeline(const gemu_timing_config &config)
+    : cfg(config), l1{{}, cfg.l1_ways}, l2{{}, cfg.l2_ways} {
+    if (auto why = invalid(cfg)) reject(why);
+    l1.lines.resize(cfg.l1_sets * cfg.l1_ways);
+    l2.lines.resize(cfg.l2_sets * cfg.l2_ways);
+    slots.resize(cfg.dram_outstanding);
+}
+
+void Timeline::Cache::begin(bool warm) {
+    port = 0;
+    for (auto &entry : lines) {
+        if (warm) entry.ready = 0;
+        else entry = {};
+    }
+}
+
+void Timeline::invalidate() {
+    l1.begin(false);
+    l2.begin(false);
+    stamp = 0;
+}
+
+void Timeline::reset() {
+    invalidate();
+    stats = {};
+    waves.clear();
+    elapsed = UINT64_MAX;
+}
+
+void Timeline::begin() {
+    stats = {};
+    elapsed = UINT64_MAX;
+    if (cfg.keep_cache) {
+        l1.begin(true);
+        l2.begin(true);
+    } else invalidate();
+    std::fill(slots.begin(), slots.end(), 0);
+    bus = command = add = mul = sfu = retire = 0;
+}
+
+void Timeline::group(const Program &program) {
+    waves.assign((program.local_size + 15) / 16, {});
+    shared_base = program.shared_base;
+    shared_bytes = program.shared_bytes;
+}
+
+Timeline::Line &Timeline::Cache::select(uint32_t tag) {
+    const auto index = (tag % (lines.size() / ways)) * ways;
+    auto *victim = &lines[index];
+    for (unsigned i = 0; i < ways; ++i) {
+        auto &entry = lines[index + i];
+        if (entry.stamp && entry.tag == tag) return entry;
+        if (entry.stamp < victim->stamp) victim = &entry;
+    }
+    return *victim;
+}
+
+// Reserve a miss slot through the final data beat. Both directions share
+// one FIFO bus. Ties follow request order and then lowest slot number.
+uint64_t Timeline::dram(uint64_t at, bool write) {
+    auto &slot = *std::min_element(slots.begin(), slots.end());
+    command = std::max({at, slot, command});
+    auto transfer = std::max(bus, command + cfg.dram_latency);
+    const auto beats = 1 + (cfg.line_bytes - 1) / cfg.dram_bytes_per_cycle;
+    stats.dram_queue_cycles += transfer - at - cfg.dram_latency;
+    stats.dram_busy_cycles += beats;
+    (write ? stats.dram_write_bytes : stats.dram_read_bytes) += cfg.line_bytes;
+    slot = bus = transfer + beats;
+    const auto live = std::count_if(slots.begin(), slots.end(), [this](auto t) { return t > command; });
+    stats.dram_peak = std::max(stats.dram_peak, uint64_t(live));
+    return bus;
+}
+
+// Non-inclusive write-back caches. A full-line L1 writeback allocates
+// at L2 without fetching old bytes. Replacement waits for the victim.
+uint64_t Timeline::lower(uint32_t tag, uint64_t at, bool write) {
+    (write ? stats.l2_write_bytes : stats.l2_read_bytes) += cfg.line_bytes;
+    at = std::max(l2.port, at);
+    l2.port = at + 1;
+    auto &entry = l2.select(tag);
+    auto ready = at + cfg.l2_latency;
+    if (entry.stamp && entry.tag == tag) {
+        ++(entry.ready > at ? stats.l2.merged : stats.l2.hits);
+        ready = std::max(ready, entry.ready);
+        entry.stamp = ++stamp;
+        entry.dirty |= write;
+        return ready;
+    } else {
+        ++stats.l2.misses;
+        if (entry.stamp) ++stats.l2.evictions;
+        ready = std::max(ready, entry.ready);
+        if (entry.dirty) {
+            ++stats.l2.writebacks;
+            ready = dram(ready, true);
+        }
+        if (!write) ready = dram(ready, false);
+    }
+    entry = {++stamp, ready, tag, write};
+    return ready;
+}
+
+uint64_t Timeline::line(uint32_t tag, uint64_t at, bool write) {
+    at = std::max(l1.port, at);
+    l1.port = at + 1;
+    auto &entry = l1.select(tag);
+    auto ready = at + cfg.l1_latency;
+    if (entry.stamp && entry.tag == tag) {
+        ++(entry.ready > at ? stats.l1.merged : stats.l1.hits);
+        ready = std::max(ready, entry.ready);
+        entry.stamp = ++stamp;
+        entry.dirty |= write;
+        return ready;
+    } else {
+        ++stats.l1.misses;
+        if (entry.stamp) ++stats.l1.evictions;
+        ready = std::max(ready, entry.ready);
+        if (entry.dirty) {
+            ++stats.l1.writebacks;
+            ready = lower(entry.tag, ready, true);
+        }
+        ready = lower(tag, ready, false);
+    }
+    entry = {++stamp, ready, tag, write};
+    return ready;
+}
+
+void Timeline::memory(unsigned wave, Access kind, const Vector &bases, uint32_t mask, unsigned width) {
+    auto &w = waves[wave];
+    const bool rmw = kind == Access::atomic;
+    const bool store = kind == Access::store;
+    auto &words = rmw ? stats.atomics : store ? stats.stores : stats.loads;
+    ++stats.packets;
+    uint64_t ready = request;
+    // Use the same component-major, lane-minor order as the executor. Every
+    // successful access is aligned, so a word belongs to exactly one line.
+    uint32_t tags[64];
+    unsigned count = 0;
+    for (unsigned c = 0; c < width; ++c) {
+        for (auto bits = mask; bits; bits &= bits - 1) {
+            const auto address = bases[unsigned(std::countr_zero(bits))] + 4 * c;
+            ++words;
+            const auto tag = address / cfg.line_bytes;
+            if (address - shared_base < shared_bytes) {
+                ++stats.shared_words;
+                if (rmw) ready += cfg.shared_latency;
+                else ready = std::max(ready, request + cfg.shared_latency);
+            } else if (rmw || std::find(tags, tags + count, tag) == tags + count) {
+                tags[count++] = tag;
+                ++stats.transactions;
+                const auto at = rmw ? ready : request;
+                ready = std::max(ready, line(tag, at, store || rmw));
+            }
+            if (rmw) ready += cfg.atomic_latency;
+        }
+    }
+    w.memory = std::max(w.memory, ready);
+    // A serialized atomic packet cannot be overtaken by a later DMA.
+    if (rmw) wait(ready, stats.stall_memory);
+    if (store) w.store = ready;
+    else if (kind == Access::unifa) w.scalar = ready;
+    else for (unsigned i = 0; i < width; ++i) w.responses[w.tail++ % 16] = ready;
+}
+
+// The functional scheduler fixes the order. Independent instructions and
+// other waves may issue while earlier ALU or memory operations are in flight.
+// Charge each uncovered interval once, in a documented tie-breaking order.
+void Timeline::wait(uint64_t until, uint64_t &counter) {
+    if (until <= stats.cycles) return;
+    counter += until - stats.cycles;
+    stats.cycles = until;
+}
+
+void Timeline::prepare(unsigned wave, const Instruction &i, uint32_t masks, bool last) {
+    if (stats.cycles > UINT64_MAX - (1ull << 40)) reject("timing cycle limit");
+    const auto &w = waves[wave];
+    uint64_t dependency = i.branch && i.condition ? w.flags : 0;
+    uint64_t pipeline = 0, memory = w.scalar;
+    bool drain = last || i.ldunifa;
+    if (i.ldunifa) dependency = std::max(dependency, w.unifa);
+    if (i.ldtmu && w.head != w.tail) memory = std::max(memory, w.responses[w.head % 16]);
+    auto check = [&](const Slot &s, uint32_t mask, uint64_t port) {
+        if (s.predicate || s.flags) dependency = std::max(dependency, w.flags);
+        if (s.op == Op::tmuwt || s.op == Op::barrierid)
+            memory = std::max(memory, w.memory);
+        if (s.magic && (s.dest == unsigned(Target::tmua) || s.dest == unsigned(Target::tmuau))) {
+            dependency = std::max(dependency, w.tmud);
+            drain = true;
+        }
+        if (!mask) return;
+        pipeline = std::max(pipeline, port);
+        if (special(s.op)) pipeline = std::max(pipeline, sfu);
+        if (s.op == Op::umul24) dependency = std::max(dependency, w.rtop);
+        auto reg = [&](unsigned index) {
+            for (auto bits = mask; bits; bits &= bits - 1)
+                dependency = std::max(dependency, w.rf[index][unsigned(std::countr_zero(bits))]);
+        };
+        const auto n = sources(s.op);
+        if (n >= 1 && !s.x.immediate) reg(s.x.value);
+        if (n == 2 && !s.y.immediate) reg(s.y.value);
+        if (!s.magic && s.op != Op::multop && s.op != Op::tmuwt) reg(s.dest);
+    };
+    check(i.add, masks & 65535, add);
+    check(i.mul, masks >> 16, mul);
+    auto signal = [&](unsigned reg) {
+        for (auto t : w.rf[reg]) dependency = std::max(dependency, t);
+    };
+    if (i.ldunif || i.ldunifa) signal(i.ldtmu ? 0 : i.signal_dest);
+    if (i.ldtmu) signal(i.signal_dest);
+    if (drain) memory = std::max(memory, w.store);
+    wait(dependency, stats.stall_dependency);
+    wait(pipeline, stats.stall_pipeline);
+    wait(memory, stats.stall_memory);
+}
+
+void Timeline::issue(unsigned wave, const Instruction &i, uint32_t masks) {
+    auto &w = waves[wave];
+    const auto now = stats.cycles++;
+    ++stats.issue_cycles;
+    if ((masks & 65535) && (masks >> 16)) ++stats.dual_issues;
+    for (auto &other : waves) {
+        if (&other != &w && other.memory > now) {
+            ++stats.overlap_issues;
+            break;
+        }
+    }
+    request = now;
+    if (i.ldtmu && w.head != w.tail) ++w.head;
+    auto slot = [&](const Slot &s, uint32_t mask, uint64_t &port, uint32_t latency, uint32_t interval) {
+        if (!mask) return;
+        port = now + interval;
+        if (special(s.op)) {
+            sfu = now + cfg.sfu_interval;
+            latency = cfg.sfu_latency;
+        }
+        const auto ready = now + latency;
+        if (s.flags) w.flags = ready;
+        if (s.op == Op::tmuwt || s.op == Op::barrierid) return;
+        retire = std::max(retire, ready);
+        if (s.op == Op::multop) { w.rtop = ready; return; }
+        if (s.op == Op::umul24) w.rtop = 0;
+        if (s.magic) {
+            switch (static_cast<Target>(s.dest)) {
+            case Target::tmud: w.tmud = std::max(w.tmud, ready); break;
+            case Target::unifa: w.unifa = ready; break;
+            case Target::tmua: case Target::tmuau: request = ready; break;
+            default: break;
+            }
+        } else {
+            for (auto bits = mask; bits; bits &= bits - 1)
+                w.rf[s.dest][unsigned(std::countr_zero(bits))] = ready;
+        }
+    };
+    slot(i.add, masks & 65535, add, cfg.add_latency, cfg.add_interval);
+    slot(i.mul, masks >> 16, mul, cfg.mul_latency, cfg.mul_interval);
+    if (i.ldunif || i.ldunifa) w.rf[i.ldtmu ? 0 : i.signal_dest].fill(now + 1);
+    if (i.ldtmu) w.rf[i.signal_dest].fill(now + 1);
+}
+
+void Timeline::end_store(unsigned wave) {
+    wait(waves[wave].store, stats.stall_memory);
+}
+
+void Timeline::synchronize(bool barrier) {
+    for (auto &w : waves) wait(w.memory, stats.stall_memory);
+    wait(retire, stats.stall_drain);
+    if (barrier) {
+        ++stats.barriers;
+        wait(stats.cycles + cfg.barrier_latency, stats.stall_barrier);
+    }
+}
+
+} // namespace gpuemu::v3d

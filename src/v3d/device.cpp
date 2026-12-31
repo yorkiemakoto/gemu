@@ -1,5 +1,6 @@
 #include <gemu/device.h>
 #include "execute.hpp"
+#include "timing.hpp"
 #include "../call.hpp"
 
 #include <atomic>
@@ -95,7 +96,7 @@ v3d::Program bind_csd(const gemu_csd &csd, const Mappings &bindings) {
     return p;
 }
 
-void run_job(const Job &job, gemu_fence_info &info) {
+void run_job(const Job &job, gemu_fence_info &info, v3d::Timeline *model) {
     v3d::Result result;
     info.status = call([&] {
         auto program = bind_csd(job.csd, job.mappings);
@@ -107,7 +108,7 @@ void run_job(const Job &job, gemu_fence_info &info) {
             space.map(base, bo->words.data(), bo->words.size() * 4, bo->access);
         const auto limit = job.csd.max_steps ? job.csd.max_steps : device.default_max_steps;
         try {
-            v3d::execute(program, space, limit, result, {job.csd.observe, job.csd.user});
+            v3d::execute(program, space, limit, result, {job.csd.observe, job.csd.user}, nullptr, model);
         } catch (const std::runtime_error &e) {
             fail(GEMU_INVALID_INSTRUCTION, "%s", e.what());
         }
@@ -125,7 +126,10 @@ struct gemu_v3d_context {
     std::map<gemu_bo, uint32_t> addresses;
     std::map<gemu_fence, gemu_fence_info> fences;
     std::deque<Job> queue;
+    v3d::Timeline *model = nullptr;
 };
+
+void gpuemu::v3d::attach_timeline(gemu_v3d_context *ctx, Timeline *model) { ctx->model = model; }
 
 extern "C" {
 
@@ -234,7 +238,7 @@ gemu_status gemu_fence_wait(gemu_v3d_context *ctx, gemu_fence id) {
         auto &target = find_handle(ctx->fences, id);
         while (target.state == GEMU_PENDING) {
             const auto &job = ctx->queue.front();
-            run_job(job, ctx->fences.at(job.fence));
+            run_job(job, ctx->fences.at(job.fence), ctx->model);
             ctx->queue.pop_front();
         }
         if (target.status != GEMU_OK) gpuemu::fail(target.status, "%s", target.error);

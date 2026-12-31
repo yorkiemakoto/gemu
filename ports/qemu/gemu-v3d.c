@@ -13,7 +13,7 @@
 #include "qapi/error.h"
 #include "system/address-spaces.h"
 #include "trace.h"
-#include <gemu/mmio.h>
+#include <gemu/timing.h>
 
 #define TYPE_GEMU_V3D "gemu-v3d"
 OBJECT_DECLARE_SIMPLE_TYPE(GemuV3D, GEMU_V3D)
@@ -27,6 +27,10 @@ struct GemuV3D {
     gemu_mmio *device;
     uint64_t token;
     uint64_t stores;
+    bool timing;
+    uint32_t budget;
+    gemu_timing_config cfg;
+    int64_t origin_ns, resume_ns;
 };
 
 /*
@@ -88,10 +92,25 @@ static void gemu_error(void *opaque, gemu_status status, const char *msg)
     qemu_log_mask(LOG_GUEST_ERROR, TYPE_GEMU_V3D ": %s\n", msg);
 }
 
-/* A positive delay gives the main loop a turn. It is not a timing model. */
-static void gemu_schedule(GemuV3D *s)
+/* Split before multiplying. The remainder product fits in 64 bits. */
+static uint64_t gemu_scale(uint64_t value, uint32_t mul, uint32_t div,
+                           bool round_up)
 {
-    timer_mod_ns(s->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 10000);
+    uint64_t whole = value / div;
+    uint64_t tail = ((value % div) * mul + (round_up ? div - 1 : 0)) / div;
+
+    return whole > (UINT64_MAX - tail) / mul ? UINT64_MAX : whole * mul + tail;
+}
+
+static void gemu_schedule(GemuV3D *s, int64_t base, uint64_t delay)
+{
+    /* A deadline beyond the virtual clock horizon cannot be reached.
+     * Never wrap around, round it down or spin at INT64_MAX. */
+    if (delay > INT64_MAX - (uint64_t)base) {
+        qemu_log_mask(LOG_GUEST_ERROR, TYPE_GEMU_V3D ": timer out of range\n");
+        return;
+    }
+    timer_mod_ns(s->timer, base + delay);
 }
 
 static bool gemu_active(const gemu_mmio_info *info)
@@ -99,10 +118,10 @@ static bool gemu_active(const gemu_mmio_info *info)
     return info->state == GEMU_MMIO_QUEUED || info->state == GEMU_MMIO_RUNNING;
 }
 
-static void gemu_tick(void *opaque)
+static void gemu_advance(GemuV3D *s, int64_t now)
 {
-    GemuV3D *s = opaque;
     uint64_t token = s->token;
+    uint64_t elapsed = 0, next = UINT64_MAX;
     gemu_mmio_info info;
     gemu_status status;
 
@@ -110,16 +129,58 @@ static void gemu_tick(void *opaque)
         info.submission != token || !gemu_active(&info)) {
         return;
     }
-    status = gemu_mmio_step(s->device, token, 128);
+    if (s->timing) {
+        uint64_t ns = now - s->origin_ns;
+
+        elapsed = gemu_scale(ns, s->cfg.clock_mhz, 1000, false);
+        status = gemu_mmio_advance(s->device, token, elapsed, s->budget, &next);
+        trace_gemu_v3d_advance(token, ns, elapsed, next, s->cfg.clock_mhz,
+                               s->budget);
+    } else {
+        status = gemu_mmio_step(s->device, token, 128);
+    }
     if (gemu_mmio_query(s->device, &info) != GEMU_OK ||
         info.submission != token) {
         return;
     }
     if (status == GEMU_OK && gemu_active(&info)) {
-        gemu_schedule(s);
+        if (!s->timing) {
+            /* Functional mode yields periodically as in P3. */
+            gemu_schedule(s, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), 10000);
+        } else if (next != UINT64_MAX) {
+            if (next <= elapsed) {
+                /* Slice exhausted. Requeue behind peers at this instant,
+                 * keeping the sample even if the callback itself is late. */
+                s->resume_ns = now;
+                timer_mod_ns(s->timer, now);
+            } else {
+                gemu_schedule(s, s->origin_ns,
+                              gemu_scale(next, 1000, s->cfg.clock_mhz, true));
+            }
+        }
     } else {
+        if (s->timing && info.state == GEMU_MMIO_COMPLETE) {
+            gemu_timing_stats stats;
+
+            if (gemu_mmio_timing(s->device, &stats) == GEMU_OK) {
+                uint64_t ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->origin_ns;
+
+                trace_gemu_v3d_timing(token, stats.cycles, ns,
+                                      stats.stall_memory, stats.stall_pipeline,
+                                      stats.dram_busy_cycles, stats.l1.misses);
+            }
+        }
         trace_gemu_v3d_retire(token, status, info.steps, info.waves, s->stores);
     }
+}
+
+static void gemu_tick(void *opaque)
+{
+    GemuV3D *s = opaque;
+    int64_t now = s->resume_ns;
+
+    s->resume_ns = -1;
+    gemu_advance(s, now >= 0 ? now : qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 }
 
 static MemTxResult gemu_read(void *opaque, hwaddr addr, uint64_t *value,
@@ -137,6 +198,7 @@ static MemTxResult gemu_read(void *opaque, hwaddr addr, uint64_t *value,
 static void gemu_cancel(GemuV3D *s)
 {
     timer_del(s->timer);
+    s->resume_ns = -1;
     s->token = 0;
     s->stores = 0;
 }
@@ -157,14 +219,20 @@ static MemTxResult gemu_write(void *opaque, hwaddr addr, uint64_t data,
     } else if (addr == GEMU_V3D_CORE0 + GEMU_CSD_QUEUED_CFG0) {
         gemu_mmio_info info;
 
+        s->origin_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
         if (gemu_mmio_query(s->device, &info) != GEMU_OK ||
             info.state != GEMU_MMIO_QUEUED) {
             return MEMTX_ERROR;
         }
         s->token = info.submission;
         s->stores = 0;
+        s->resume_ns = -1;
         trace_gemu_v3d_submit(s->token);
-        gemu_schedule(s);
+        if (s->timing) {
+            gemu_advance(s, s->origin_ns);
+        } else {
+            gemu_schedule(s, s->origin_ns, 10000);
+        }
     }
     return MEMTX_OK;
 }
@@ -206,8 +274,18 @@ static void gemu_realize(DeviceState *dev, Error **errp)
         error_setg(errp, TYPE_GEMU_V3D " requires a writable RAM link");
         return;
     }
+    if (s->timing && !s->budget) {
+        error_setg(errp, TYPE_GEMU_V3D ": budget must be positive");
+        return;
+    }
     if (gemu_mmio_create(&bus, &s->device) != GEMU_OK) {
         error_setg(errp, TYPE_GEMU_V3D ": %s", gemu_last_error());
+        return;
+    }
+    if (s->timing && gemu_mmio_set_timing(s->device, &s->cfg) != GEMU_OK) {
+        error_setg(errp, TYPE_GEMU_V3D ": %s", gemu_last_error());
+        gemu_mmio_destroy(s->device);
+        s->device = NULL;
         return;
     }
     s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, gemu_tick, s);
@@ -236,6 +314,7 @@ static void gemu_init(Object *obj)
     GemuV3D *s = GEMU_V3D(obj);
     SysBusDevice *bus = SYS_BUS_DEVICE(obj);
 
+    s->cfg = gemu_timing_default();
     memory_region_init_io(&s->regs, obj, &gemu_ops, s, TYPE_GEMU_V3D,
                           GEMU_V3D_WINDOW);
     sysbus_init_mmio(bus, &s->regs);
@@ -250,6 +329,18 @@ static const VMStateDescription gemu_vmstate = {
 
 static const Property gemu_properties[] = {
     DEFINE_PROP_LINK("ram", GemuV3D, ram, TYPE_MEMORY_REGION, MemoryRegion *),
+    DEFINE_PROP_BOOL("timing", GemuV3D, timing, false),
+    DEFINE_PROP_UINT32("budget", GemuV3D, budget, 128),
+    /* Preserve defaults and validation from the linked GEMU core. */
+    DEFINE_PROP_UNSIGNED_NODEFAULT("clock-mhz", GemuV3D, cfg.clock_mhz,
+                                  qdev_prop_uint32, uint32_t),
+    DEFINE_PROP_UNSIGNED_NODEFAULT("dram-bytes-per-cycle", GemuV3D,
+                                  cfg.dram_bytes_per_cycle, qdev_prop_uint32,
+                                  uint32_t),
+    DEFINE_PROP_UNSIGNED_NODEFAULT("mul-interval", GemuV3D, cfg.mul_interval,
+                                  qdev_prop_uint32, uint32_t),
+    DEFINE_PROP_UNSIGNED_NODEFAULT("keep-cache", GemuV3D, cfg.keep_cache,
+                                  qdev_prop_uint32, uint32_t),
 };
 
 static void gemu_class_init(ObjectClass *oc, const void *data)
