@@ -16,6 +16,16 @@ namespace {
 
 using Words = std::vector<uint32_t>;
 
+constexpr char usage[] =
+    "usage: gpuemu run FILE [--size N] [--max-steps N]\n"
+    "       gpuemu v3d run FILE [OPTIONS]\n"
+    "       gpuemu v3d disasm FILE [--entry NAME | --hex]\n"
+    "\n"
+    "run       Execute a GPUEMU-V1 text program and check the result on the CPU.\n"
+    "          --size N       1..4194304 elements (default 1003)\n"
+    "          --max-steps N  Total SIMD instruction budget (default 10000000)\n"
+    "v3d       Run or disassemble V3D 7.1 QPU code. See gpuemu v3d --help.";
+
 struct Example {
     bool per_group;
     std::string check;
@@ -30,7 +40,7 @@ struct Options {
 
 Options parse_args(int argc, char **argv) {
     if (argc < 3 || std::string_view(argv[1]) != "run" || (argc - 3) % 2)
-        throw std::runtime_error("usage: gpuemu run FILE [--size N] [--max-steps N]");
+        throw std::runtime_error(usage);
     Options opts{argv[2]};
     for (int i = 3; i < argc; i += 2) {
         const std::string_view key(argv[i]), value(argv[i + 1]);
@@ -168,6 +178,10 @@ int v3d_main(int argc, char **argv);
 
 int main(int argc, char **argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--help") {
+            std::cout << usage << '\n';
+            return 0;
+        }
         if (argc >= 2 && std::string_view(argv[1]) == "v3d")
             return v3d_main(argc - 2, argv + 2);
         const auto opts = parse_args(argc, argv);

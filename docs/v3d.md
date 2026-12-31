@@ -1,5 +1,7 @@
 # V3D 7.1 与 kudacc 镜像调研
 
+[文档索引](README.md) · [当前支持矩阵](v3d-p1.md) · [主机验证](validation.md) · [English guide](en/v3d-p1.md)
+
 此文记录 P0 的只读调研与当时的接入计划。P1 已在独立后端接入 KFAT、KVD7 和部分真实 QPU 代码，实际支持范围和验证命令见 [V3D 7.1 功能后端](v3d-p1.md)。GPUEMU-V1 与 V3D 的指令恰好都是 64 位，编码和执行状态不同。
 
 ## 证据范围

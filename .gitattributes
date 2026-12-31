@@ -1,0 +1,3 @@
+# Preserve the little-endian QPU words and image payload across checkouts.
+examples/v3d/*.bin binary
+examples/v3d/*.v3d binary

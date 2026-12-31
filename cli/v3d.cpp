@@ -15,6 +15,29 @@ namespace {
 namespace qpu = gpuemu::v3d;
 using Words = std::vector<uint32_t>;
 
+constexpr char usage[] =
+    "usage: gpuemu v3d disasm FILE [--entry NAME | --hex]\n"
+    "       gpuemu v3d run FILE [--hex] [--single] [--uniform U32] [--buffer SPEC]\n"
+    "       gpuemu v3d run FILE --entry NAME [--size N] [--arg U32] [--buffer SPEC]\n"
+    "       gpuemu v3d run FILE --entry NAME --check MODE [--size N]\n"
+    "\n"
+    "Raw QPU code defaults to little-endian binary and one SIMD16 wave.\n"
+    "  --hex           Read one 16-digit hexadecimal word per line.\n"
+    "  --single        Start the end sequence at the first THRSW.\n"
+    "  --uniform U32   Append a uniform word (repeatable).\n"
+    "\n"
+    "Images (KFAT or KVD7) require --entry NAME.\n"
+    "  --size N        1..1048576 invocations or check inputs (default 1003).\n"
+    "  --arg U32       Append a scalar or GPU address in parameter order.\n"
+    "  --check MODE    Supply arguments and buffers and compare with a CPU reference.\n"
+    "                  add, mul, sum, gemm, gemv, scale, argmax, silu, silu_mul,\n"
+    "                  sigmoid_mul, gelu, gelu_mul\n"
+    "\n"
+    "Run options (numbers are decimal or 0x-prefixed uint32 values)\n"
+    "  --buffer SPEC   Map ADDR:WORDS[:FILL] (repeatable, default fill 0, no --check).\n"
+    "  --max-steps N   Total QPU instruction budget (default 10000000).\n"
+    "  --trace         Print instructions to stderr before execution.";
+
 [[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
 
 uint32_t number(std::string_view text) {
@@ -280,9 +303,12 @@ void verify(std::span<const uint8_t> image, Runner &runner) {
 } // namespace
 
 int v3d_main(int argc, char **argv) {
+    if (argc == 1 && std::string_view(argv[0]) == "--help") {
+        std::cout << usage << '\n';
+        return 0;
+    }
     if (argc < 2 || (std::string_view(argv[0]) != "disasm" && std::string_view(argv[0]) != "run"))
-        fail("usage: gpuemu v3d run|disasm FILE [--entry NAME] [--check MODE] [--size N] "
-             "[--hex] [--uniform U32] [--arg U32] [--buffer ADDR:WORDS[:FILL]] [--trace]");
+        fail(usage);
     auto opts = parse(argc, argv);
     auto file = read_file(argv[1]);
     if (std::string_view(argv[0]) == "disasm") {

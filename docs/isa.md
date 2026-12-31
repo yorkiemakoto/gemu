@@ -1,5 +1,17 @@
 # GPUEMU-V1 实验指令集
 
+[文档索引](README.md) · [English](en/isa.md) · [C ABI](api.md)
+
+## 运行文本程序
+
+```sh
+./build-release/gpuemu run examples/vector_add
+./build-release/gpuemu run examples/vector_mul
+./build-release/gpuemu run examples/reduce_sum --size 17
+```
+
+三次输出的 checksum 依次是 `1511521`、`674194534` 和 `153`。前两个程序使用默认的 1003 个输入。`--size` 接受 1 到 4194304 的十进制整数。CLI 生成 `A[i] = i + 1` 和 `B[i] = 2*i + 3`，依次把 A、B 和输出绑定到槽 0、1、2。
+
 ## 编码
 
 C ABI 接收 1 至 65536 个 `uint64_t` 数值，PC 是从 0 开始的指令序号。每条指令 64 位，最低位为 bit 0。寄存器字段取值 0 至 15，未使用的字段必须填 0。
@@ -34,7 +46,7 @@ C ABI 接收 1 至 65536 个 `uint64_t` 数值，PC 是从 0 开始的指令序�
 
 LD/ST 的 imm 为 0、1 或 2。绑定地址与偏移按 uint64 计算，4 字节小端访存，禁止回绕。跳转目标是程序内的绝对 PC，无延迟槽。其余情况 PC 加 1。掩码为空时 BANY 不跳，JMP 和 END 仍然生效。没有隐式 END，走出程序即报错。
 
-每成功执行一条指令计一步，包括 END 和空掩码下的指令。`max_steps` 限制整个派发，C API 中 0 选用设备默认值。CLI 将正整数预算分摊到所有派发，耗尽后不再启动下一轮。
+每成功执行一条指令计一步，包括 END 和空掩码下的指令。`max_steps` 限制整个派发，C API 中 0 选用设备默认值。CLI 的 `--max-steps` 接受十进制正整数，预算分摊到所有派发，耗尽后不再启动下一轮。详见[预算耗尽示例](debugging.md)。
 
 ## CLI 文件
 

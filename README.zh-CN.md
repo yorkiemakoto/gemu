@@ -1,0 +1,53 @@
+# GPUEMU
+
+[English](README.md) · 简体中文 · [文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.zh-CN.md)
+
+GPUEMU 在 CPU 上执行一维 SIMD16 计算程序。无需 GPU，就能用独立的 CPU 参考结果校验小型内核、检查 QPU 指令并复现访存错误。
+
+| 后端 | 输入 | 接口 |
+| --- | --- | --- |
+| [GPUEMU-V1（P0）](docs/isa.md) | 实验指令集，每条 64 位，以十六进制文本表示，支持 32 位无符号整数运算 | `gpuemu run` · [C11 ABI](include/gpuemu/gpuemu.h) |
+| [V3D 7.1（P1）](docs/v3d-p1.md) | 原生 QPU 整数和 FP32 指令子集，支持原始指令流及 kudacc 的 KFAT/KVD7 镜像 | `gpuemu v3d run` / `disasm` · [C++20 API](include/gpuemu/v3d.hpp) |
+
+## 构建与测试
+
+在仓库根目录执行以下命令，使用全新的 `build-release` 目录。需要小端主机、CMake 3.20+、Ninja 及支持 C11 和 C++20 的编译器。仓库已包含示例输入，构建无需 kudacc、Mesa 或外部镜像。
+
+```sh
+cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release
+ctest --test-dir build-release --output-on-failure
+```
+
+构建产物为 `build-release/gpuemu` 和 `build-release/libgpuemu.a`。实测主机环境和可选的 EwokOS 测试见[验证记录](docs/validation.md)。
+
+## 分别运行两个后端
+
+```sh
+./build-release/gpuemu run examples/reduce_sum
+./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
+```
+
+```text
+PASS examples/reduce_sum n=1003 SIMD=16 passes=3 groups=68 steps=680 outputs=1 checksum=503506 cpu_match=yes
+PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.9375 cpu_match=yes passes=3 groups=3 waves=24 steps=3322
+```
+
+两个程序都把 1003 个值依次归约到 63、4、1 个。[V1](examples/reduce_sum) 对 1 至 1003 的整数求和。[QPU 内核](examples/v3d/kernels.cu) 对 `--check sum` 提供的正负 FP32 数据求和。每一轮都会重新执行程序，最后由 CLI 独立计算参考值并核对结果。
+
+## 检查原生指令
+
+```sh
+./build-release/gpuemu --help
+./build-release/gpuemu v3d --help
+./build-release/gpuemu v3d disasm examples/v3d/lanes.bin
+./build-release/gpuemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
+```
+
+这段原始程序用 11 步写入通道号 `0x0` 到 `0xf`。`OK` 只表示执行成功。加上 `--trace` 可在标准错误流查看逐条指令。
+
+## 适用范围
+
+两个后端都同步执行。P1 不支持屏障、原子操作和共享内存。GPUEMU 不模拟渲染、驱动、MMIO 或硬件时序，不能用步数预测 GPU 性能。现有验证仅覆盖主机上的结果，尚未进行真机差分。
+
+[执行模型](docs/architecture.md) · [库调用示例](docs/api.md) · [跟踪与排错](docs/debugging.md)

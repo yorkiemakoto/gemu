@@ -53,6 +53,8 @@ expect_error(zero "positive integer" run renamed --size 0)
 expect_error(huge "exceeds" run renamed --size 4294967296)
 expect_error(missing "cannot open" run no-such-file)
 expect_error(usage "usage" help)
+add_test(NAME cli.help COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:gpuemu>"
+         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_help.cmake")
 
 add_executable(v3d_unit v3d.cpp)
 target_link_libraries(v3d_unit PRIVATE gpuemu_lib)
@@ -61,6 +63,9 @@ foreach(case alu predicates control memory faults)
 endforeach()
 set(v3d_dir "${PROJECT_SOURCE_DIR}/examples/v3d")
 set(kernels "${v3d_dir}/kernels.v3d")
+add_executable(pair_add "${v3d_dir}/pair_add.cpp")
+target_link_libraries(pair_add PRIVATE gpuemu_lib)
+add_test(NAME v3d.cpp_example COMMAND pair_add "${kernels}")
 add_test(NAME v3d.image COMMAND v3d_unit image "${kernels}")
 add_test(NAME v3d.offset COMMAND v3d_unit offset "${kernels}" pair_add)
 add_test(NAME v3d.raw COMMAND gpuemu v3d run "${v3d_dir}/lanes.bin"

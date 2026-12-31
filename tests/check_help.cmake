@@ -1,0 +1,22 @@
+function(check_help)
+    execute_process(COMMAND "${CLI}" ${ARGN} --help RESULT_VARIABLE result
+                    OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 10)
+    if(NOT "${result}" STREQUAL "0" OR NOT "${err}" STREQUAL "")
+        message(FATAL_ERROR "Help failed with ${result}: ${err}")
+    endif()
+    set(required "gpuemu v3d run" "gpuemu v3d disasm" "--size" "--max-steps")
+    if(ARGC)
+        list(APPEND required "--entry" "--check" "--arg" "--buffer" "--uniform"
+             "--single" "--hex" "--trace")
+    else()
+        list(APPEND required "gpuemu run" "gpuemu v3d --help")
+    endif()
+    foreach(term IN LISTS required)
+        if(NOT out MATCHES "${term}")
+            message(FATAL_ERROR "Missing '${term}' in help output:\n${out}")
+        endif()
+    endforeach()
+endfunction()
+
+check_help()
+check_help(v3d)

@@ -1,27 +1,45 @@
 # V3D 7.1 功能后端
 
-P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码，也可以选择 kudacc 镜像中的入口。GPUEMU-V1 保留自己的加载、解码和执行路径。两者仅共享有范围检查的地址空间。没有真机部署或本次板端实测。
+[文档索引](README.md) · [English](en/v3d-p1.md) · [C++ API](api.md) · [验证记录](validation.md)
+
+P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码，也可以选择 kudacc 镜像中的入口。GPUEMU-V1 保留自己的加载、解码和执行路径。两者仅共享有范围检查的地址空间。真机差分尚未完成。
 
 ## 输入与命令
+
+先按 [README](../README.zh-CN.md) 构建，在仓库根目录执行。以下四个入口来自同一份[内核源码](../examples/v3d/kernels.cu)，可直接用随附镜像运行。
+
+```sh
+./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry pair_add --check add
+./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry pair_mul --check mul
+./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry chunk_sum --check sum
+./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry matrix_bias --check gemm --size 17
+./build-release/gpuemu v3d disasm examples/v3d/kernels.v3d --entry chunk_sum
+```
+
+`--entry` 选择镜像模式，省略时按原始 QPU 代码读取。`disasm` 只反汇编，可用 `--entry NAME` 选择镜像入口，或用 `--hex` 指定原始文本。CLI 接受的文件大小为 1 字节至 64 MiB。V3D 的数字参数均为十进制或带 `0x` 前缀的 uint32。`run` 的 `--max-steps` 必须为正，跨轮累计，`--trace` 输出到标准错误流，详见[跟踪与排错](debugging.md)。
+
+### 原始指令流
 
 [lanes.bin](../examples/v3d/lanes.bin) 是手工编码的 11 个小端 uint64 字，[lanes.hex](../examples/v3d/lanes.hex) 每行按高位在左写同一条指令，允许 `#` 注释。
 
 ```sh
-./build/gpuemu v3d disasm examples/v3d/lanes.bin
-./build/gpuemu v3d run examples/v3d/lanes.hex --hex --uniform 0x1000 --buffer 0x1000:16 --trace
+./build-release/gpuemu v3d disasm examples/v3d/lanes.bin
+./build-release/gpuemu v3d run examples/v3d/lanes.hex --hex --uniform 0x1000 --buffer 0x1000:16 --trace
 ```
 
-原始程序默认执行一个 SIMD16 向量。`--uniform` 可重复，按顺序提供流中的 32 位字。`--buffer 地址:字数[:初值]` 在指定 32 位 IOVA 映射缓冲区，默认清零，执行后打印所有字。数字接受十进制和 0x 前缀。单段程序用 `--single`。跟踪在执行前向 stderr 打印组、向量、uniform 游标、A 标志掩码、PC、原始字和解码。第一个字 `39816184bb03f002` 让 EIDX 写 rf4，并把第一个 uniform 广播到 rf5。下一个字同时算出字节偏移和写入 TMUD，随后提交地址。最终内存按顺序包含 0 至 15。
+原始程序默认执行一个 SIMD16 向量。`--uniform` 可重复，按顺序提供流中的 32 位字。`--buffer 地址:字数[:初值]` 在指定 32 位 IOVA 映射缓冲区，默认清零，执行后打印所有字。手工映射合计最多 2²⁴ 个 32 位字。单段程序用 `--single`。跟踪在执行前向 stderr 打印组、向量、uniform 游标、A 标志掩码、PC、原始字和解码。第一个字 `39816184bb03f002` 让 EIDX 写 rf4，并把第一个 uniform 广播到 rf5。下一个字同时算出字节偏移和写入 TMUD，随后提交地址。最终内存按顺序包含 0 至 15。
+
+### 手工绑定镜像
 
 `--entry` 启用 KFAT / 裸 KVD7 解析，入口按名称精确匹配。可重复给出 `--arg`，按源码参数顺序传指针 IOVA 或标量位模式。`--size` 控制目标调用数（1…1048576，默认 1003），单独提供的 n 参数仍由程序自己读取。下例把两个 1.0 和两个 2.0 相加，输出区得到两个 `0x40400000`。
 
 ```sh
-./build/gpuemu v3d run examples/v3d/kernels.v3d --entry pair_add \
+./build-release/gpuemu v3d run examples/v3d/kernels.v3d --entry pair_add \
   --size 2 --arg 0x1000 --arg 0x2000 --arg 0x3000 --arg 2 \
   --buffer 0x1000:2:0x3f800000 --buffer 0x2000:2:0x40000000 --buffer 0x3000:2
 ```
 
-`--check` 自动配置测试输入与预期布局，不能同时手工传参。它只影响测试数据、派发形状和 CPU 校验。程序由文件决定，运行错误和校验不匹配都会退出 1。[测试](../tests/v3d.cpp) 保持 pair_add 的名称及全部元数据不变，仅把 PC 23 的 FADD 换成 FMUL，输入 3 和 5 的输出相应从 8 变成 15。
+`--check` 自动配置测试输入与预期布局，不能与 `--arg` 或 `--buffer` 合用。`--size` 在校验模式下表示输入长度或矩阵行数，实际调用数由校验模式决定。它只影响测试数据、派发形状和 CPU 校验。程序由文件决定，运行错误和校验不匹配都会退出 1。[测试](../tests/v3d.cpp) 保持 pair_add 的名称及全部元数据不变，仅把 PC 23 的 FADD 换成 FMUL，输入 3 和 5 的输出相应从 8 变成 15。
 
 ## 执行范围
 
@@ -43,12 +61,12 @@ P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码
 
 ```sh
 # KUDACC_BIN 指向含 kudacc、kudacc-v3d、verify_v3d 的目录，使用绝对路径
-mkdir -p build/kudacc
-(cd build/kudacc && \
+mkdir -p build-release/kudacc
+(cd build-release/kudacc && \
   "$KUDACC_BIN/kudacc" -keep --target raspi5 -o bundle.kfatbin ../../examples/v3d/kernels.cu && \
   "$KUDACC_BIN/verify_v3d" kernels.v3d kernels.v3d.kmeta)
-cmp build/kudacc/kernels.v3d examples/v3d/kernels.v3d
-./build/gpuemu v3d run build/kudacc/bundle.kfatbin --entry chunk_sum --check sum
+cmp build-release/kudacc/kernels.v3d examples/v3d/kernels.v3d
+./build-release/gpuemu v3d run build-release/kudacc/bundle.kfatbin --entry chunk_sum --check sum
 ```
 
 | 随附入口 | 校验模式 | 实测输入和输出 |
@@ -61,35 +79,29 @@ CLI 输入是周期性、有正负值的二进制可精确表示小数。CPU 参
 
 ### 已有 EwokOS 镜像
 
-外部样本不随仓库分发。可选测试使用 [P0 样本表](v3d.md) 中的 55 核镜像（KFAT 摘要前缀 cc20e0edacb9）和 39 核镜像（00586f9d0213）。用实际文件路径设置两个环境变量后运行。
+外部样本不随仓库分发。两版镜像的标识、环境变量 `OPS55` 和 `OPS39` 以及可选测试的构建命令见[验证记录](validation.md)。设置变量后可以单独调试以下入口。
 
 ```sh
-cmake -S . -B build-extra -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DGPUEMU_EWOKOS_IMAGE="$OPS55" -DGPUEMU_EWOKOS_LEGACY_IMAGE="$OPS39"
-cmake --build build-extra
-ctest --test-dir build-extra --output-on-failure
-./build-extra/gpuemu v3d run "$OPS55" --entry vec_add --check add --size 4097
-./build-extra/gpuemu v3d run "$OPS55" --entry vec_mul --check mul --size 16384
-./build-extra/gpuemu v3d run "$OPS55" --entry argmax_f32_parts --check argmax --size 4097
+./build-release/gpuemu v3d run "$OPS55" --entry vec_add --check add --size 4097
+./build-release/gpuemu v3d run "$OPS55" --entry vec_mul --check mul --size 16384
+./build-release/gpuemu v3d run "$OPS55" --entry argmax_f32_parts --check argmax --size 4097
 ```
-
-本机 macOS arm64、Apple Clang 21、CMake 4.5.1、Ninja 1.13.2。干净重建后，Release 和 Debug + ASan/UBSan 各自通过默认 92/92 项以及带外部样本的 128/128 项。未在 Linux 上实测。
 
 - 55 核版实测 11 个入口。4097 规模下，vec_add、vec_mul、scale_f32、gemv、gemm、argmax_f32_parts 逐位相同，检查模式依次是 add、mul、scale、gemv、gemm、argmax。GEMV 固定 7 列并加偏置。argmax 比较 1024 个分片各自的值和索引，未代替后续全局归约。
 - silu、silu_mul、sigmoid_mul、gelu、gelu_mul 使用与入口同名的校验模式。以 double 公式为参考并转 FP32，4097 元素最大绝对误差 1.90735e−6，阈值 1e−5。未验证其他 44 个入口的数值行为。
 - 39 核版同样测试 vec_add、vec_mul。两版覆盖长度 1、4、17、128、4097、16384，包括标量、vec4 和 grid-stride 循环。另对 55 核版的裸 KVD7 运行了 16384 元素的向量加乘。
-- **解码比对**使用本机配套 Mesa 的 `v3d_qpu_disasm`（ver=71、rev=10），逐字比较上述 11 + 2 个外部入口、4 个随附入口和 lanes.bin。消除空白、立即数进制和相对 uniform 文本差异后，1264/1264 相同。Mesa 只在独立校验工具中使用，构建和运行 GPUEMU 不依赖它。
-- **历史板端证据**来自 [EwokOS Pi 5 验证记录](https://github.com/MisaZhu/ewokos/blob/9bd32e040022ccb0486e72a5c1f2197b23119d6f/docs/benchmark/raspi5-kuda-step-by-step.zh.md) 的通过摘要。本次按[板端测试输入](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/kuda/test/vec_add.c#L36-L82) 重现 1027 元素、0 和 4 字节偏移、5×256 发射形状，结果与 CPU 逐位相同且哨兵不变。没有匹配镜像与输入的板端逐元素转储，无法做同一二进制的硬件差分。
+- **历史解码比对**使用当时本机配套 Mesa 的 `v3d_qpu_disasm`（ver=71、rev=10），逐字比较上述 11 + 2 个外部入口、4 个随附入口和 lanes.bin。消除空白、立即数进制和相对 uniform 文本差异后，1264/1264 相同。Mesa 只在独立校验工具中使用，构建和运行 GPUEMU 不依赖它。
+- **历史板端证据**来自 [EwokOS Pi 5 验证记录](https://github.com/MisaZhu/ewokos/blob/9bd32e040022ccb0486e72a5c1f2197b23119d6f/docs/benchmark/raspi5-kuda-step-by-step.zh.md) 的通过摘要。[偏移测试](../tests/v3d.cpp)按[板端测试输入](https://github.com/MisaZhu/ewokos.hardwares/blob/515ee781686b59284efb1446d0d04ea14485215a/raspi5/system/libs/kuda/test/vec_add.c#L36-L82) 重现 1027 元素、0 和 4 字节偏移、5×256 个目标调用（实际组大小由镜像决定），结果与 CPU 逐位相同且哨兵不变。没有匹配镜像与输入的板端逐元素转储，无法做同一二进制的硬件差分。
 
 ### 尚未支持的最小复现
 
 以下用 55 核镜像，两条命令都应退出 1。第一条在 PC 24、`0x38203192bb03f00e` 遇到 BARRIERID / SYNCB，需要工作组级同步。第二条在 PC 25、`0x3828318d3803f011` 遇到原子 TMU 配置 `0xffffffc7`，需要定义并验证读改写行为。没有跳过指令或调用 CPU 算子完成这些任务。
 
 ```sh
-./build/gpuemu v3d run "$OPS55" --entry fence_probe --size 1 \
+./build-release/gpuemu v3d run "$OPS55" --entry fence_probe --size 1 \
   --arg 0x1000 --arg 0x2000 --arg 0x3000 --arg 1 \
   --buffer 0x1000:16 --buffer 0x2000:16 --buffer 0x3000:16
-./build/gpuemu v3d run "$OPS55" --entry atomic_hist --size 1 \
+./build-release/gpuemu v3d run "$OPS55" --entry atomic_hist --size 1 \
   --arg 0x1000 --arg 0x2000 --arg 1 --buffer 0x1000:16 --buffer 0x2000:256
 ```
 
