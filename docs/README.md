@@ -9,6 +9,7 @@
 - [Run QPU code and check V3D support](v3d-p1.md)
 - [Submit CSD jobs, capture a Pi 5 dispatch, relocate and compare outputs](v3d-p2.md)
 - [Verify cross-wave barriers, atomic returns and 3D coordinates](v3d-p23.md)
+- [Run EwokOS KUDA applications and compare Mac, Pi 5 and CPU results](v3d-p24.md)
 - [Read a trace and isolate a fault](debugging.md)
 - [Reproduce validation results](validation.md)
 - [Contribute changes](../CONTRIBUTING.md)
@@ -20,7 +21,7 @@
 | --- | --- | --- |
 | CLI | [run](../cli/main.cpp) | [run / disasm](../cli/v3d.cpp) · [replay / diff](../cli/replay.cpp) |
 | Interface | [gemu.h](../include/gemu/gemu.h) · [v1.h](../include/gemu/v1.h) | [v3d.hpp](../include/gemu/v3d.hpp) · [device.h](../include/gemu/device.h) · [trace.hpp](../include/gemu/trace.hpp) |
-| Dispatch | [gemu.cpp](../src/gemu.cpp) · [api.cpp](../src/api.cpp) | [image.cpp](../src/v3d/image.cpp) · [device.cpp](../src/v3d/device.cpp) · [trace.cpp](../src/v3d/trace.cpp) |
+| Dispatch | [gemu.cpp](../src/gemu.cpp) · [api.cpp](../src/api.cpp) | [image.cpp](../src/v3d/image.cpp) · [device.cpp](../src/v3d/device.cpp) · [trace.cpp](../src/v3d/trace.cpp) · [KUDA G2D](../ports/kuda/transport.cpp) |
 | Decode | [v1.cpp](../src/v1.cpp) | [decode.cpp](../src/v3d/decode.cpp) |
 | Execute | [interpreter.cpp](../src/interpreter.cpp) | [execute.cpp](../src/v3d/execute.cpp) |
 | Examples | [C11](../tests/c_smoke.c) · [V1](../examples/vector_add) | [C++20](../examples/v3d/pair_add.cpp) · [QPU](../examples/v3d/lanes.hex) |

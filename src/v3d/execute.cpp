@@ -124,9 +124,23 @@ struct Wave {
     }
 };
 
+// QPU float input .l/.h selects a binary16 field, widened before the FP32 op.
+uint32_t widen_half(uint32_t h) {
+    const uint32_t sign = (h & 0x8000u) << 16;
+    const uint32_t exponent = (h >> 10) & 31;
+    uint32_t fraction = h & 1023;
+    if (exponent == 31) return sign | 0x7f800000u | (fraction << 13);
+    if (exponent) return sign | ((exponent + 112) << 23) | (fraction << 13);
+    if (!fraction) return sign;
+    unsigned shift = unsigned(std::countl_zero(fraction)) - 21;
+    return sign | ((113 - shift) << 23) | (((fraction << shift) & 1023) << 13);
+}
+
 uint32_t source(const Wave &w, Source s, unsigned lane) {
     uint32_t bits = s.immediate ? s.value : w.rf[s.value][lane];
-    return s.absolute ? bits & 0x7fffffff : bits;
+    if (s.unpack == Unpack::low) return widen_half(bits);
+    if (s.unpack == Unpack::high) return widen_half(bits >> 16);
+    return s.unpack == Unpack::absolute ? bits & 0x7fffffff : bits;
 }
 
 int32_t signed_word(uint32_t v) { return std::bit_cast<int32_t>(v); }

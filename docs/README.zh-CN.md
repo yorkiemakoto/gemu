@@ -9,6 +9,7 @@
 - [运行 QPU 代码与查询 V3D 支持矩阵](v3d-p1.zh-CN.md)
 - [提交 CSD、捕获 Pi 5 派发、换址回放与逐位对拍](v3d-p2.zh-CN.md)
 - [验证跨波屏障、原子返回值和三维坐标](v3d-p23.zh-CN.md)
+- [接入 EwokOS KUDA Runtime 并对比 Mac、Pi 5 和独立 CPU 参考](v3d-p24.zh-CN.md)
 - [读取跟踪记录与定位故障](debugging.zh-CN.md)
 - [复现验证结果](validation.zh-CN.md)
 - [参与开发](../CONTRIBUTING.zh-CN.md)
@@ -20,7 +21,7 @@
 | --- | --- | --- |
 | CLI | [run](../cli/main.cpp) | [run / disasm](../cli/v3d.cpp) · [replay / diff](../cli/replay.cpp) |
 | 接口 | [gemu.h](../include/gemu/gemu.h) · [v1.h](../include/gemu/v1.h) | [v3d.hpp](../include/gemu/v3d.hpp) · [device.h](../include/gemu/device.h) · [trace.hpp](../include/gemu/trace.hpp) |
-| 派发 | [gemu.cpp](../src/gemu.cpp) · [api.cpp](../src/api.cpp) | [image.cpp](../src/v3d/image.cpp) · [device.cpp](../src/v3d/device.cpp) · [trace.cpp](../src/v3d/trace.cpp) |
+| 派发 | [gemu.cpp](../src/gemu.cpp) · [api.cpp](../src/api.cpp) | [image.cpp](../src/v3d/image.cpp) · [device.cpp](../src/v3d/device.cpp) · [trace.cpp](../src/v3d/trace.cpp) · [KUDA G2D](../ports/kuda/transport.cpp) |
 | 解码 | [v1.cpp](../src/v1.cpp) | [decode.cpp](../src/v3d/decode.cpp) |
 | 执行 | [interpreter.cpp](../src/interpreter.cpp) | [execute.cpp](../src/v3d/execute.cpp) |
 | 示例 | [C11](../tests/c_smoke.c) · [V1](../examples/vector_add) | [C++20](../examples/v3d/pair_add.cpp) · [QPU](../examples/v3d/lanes.hex) |

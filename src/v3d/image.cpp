@@ -48,6 +48,26 @@ View payload(View file) {
     return *target;
 }
 
+unsigned validate_blob(View b) {
+    if (b.bytes.size() < 684 || b.u32(0) != 0x33445047 || b.u32(4) != 6 ||
+        b.u32(8) || b.u32(12) || b.u32(16) || b.u32(20) ||
+        b.u32(584) || b.u32(588) || b.u32(644) || b.bytes[638] ||
+        b.u32(628) || b.bytes[637] > 1)
+        reject("invalid GPD3 compute header");
+    const uint64_t w = b.u32(608), u = b.u32(612);
+    if (!w || w % 2 || w > 131072 || u > 16384 ||
+        b.u32(24) != 4 * (w + 2 * u) || b.bytes.size() - 684 != b.u32(24))
+        reject("invalid GPD3 code or uniform size");
+    unsigned local = 1;
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        auto dim = b.u32(616 + axis * 4);
+        if (!dim || dim > 256 / local)
+            reject("invalid workgroup dimensions");
+        local *= dim;
+    }
+    return local;
+}
+
 struct Kernel {
     View record, blob;
 
@@ -88,30 +108,19 @@ struct Kernel {
         for (unsigned pos = 178; pos <= 188; pos += 2)
             if (r.u16(pos) != 0xffff) uniform(r.u16(pos));
 
-        if (b.bytes.size() < 684 || b.u32(0) != 0x33445047 || b.u32(4) != 6 ||
-            b.u32(8) || b.u32(12) || b.u32(16) || b.u32(20) ||
-            b.u32(584) || b.u32(588) || b.u32(644) || b.bytes[638] ||
-            b.u32(628) || b.u32(632) != r.u32(152) || b.bytes[637] > 1)
-            reject("invalid GPD3 compute header");
-        const uint64_t w = b.u32(608), u = b.u32(612);
-        if (!w || w % 2 || w > 131072 || u > 16384 ||
-            b.u32(24) != 4 * (w + 2 * u) || b.bytes.size() - 684 != b.u32(24))
-            reject("invalid GPD3 code or uniform size");
-        unsigned local = 1;
-        for (unsigned axis = 0; axis < 3; ++axis) {
-            auto dim = r.u32(136 + axis * 4);
-            if (!dim || dim > 256 / local || b.u32(616 + axis * 4) != dim)
+        validate_blob(b);
+        if (b.u32(632) != r.u32(152)) reject("inconsistent spill size");
+        for (unsigned axis = 0; axis < 3; ++axis)
+            if (b.u32(616 + axis * 4) != r.u32(136 + axis * 4))
                 reject("invalid workgroup dimensions");
-            local *= dim;
-        }
-    }
-
-    std::vector<uint64_t> code() const {
-        std::vector<uint64_t> result(blob.u32(608) / 2);
-        std::memcpy(result.data(), blob.bytes.data() + 684, result.size() * 8);
-        return result;
     }
 };
+
+std::vector<uint64_t> code(View blob) {
+    std::vector<uint64_t> result(blob.u32(608) / 2);
+    std::memcpy(result.data(), blob.bytes.data() + 684, result.size() * 8);
+    return result;
+}
 
 std::optional<Kernel> scan(View data, std::string_view entry, size_t stride) {
     const auto n = data.u32(16);
@@ -174,7 +183,7 @@ void expand(Program &p, View b, std::span<const uint32_t> params,
 } // namespace
 
 std::vector<uint64_t> extract(std::span<const uint8_t> image, std::string_view entry) {
-    return select({image}, entry).code();
+    return code(select({image}, entry).blob);
 }
 
 Program bind(std::span<const uint8_t> image, std::string_view entry,
@@ -190,7 +199,7 @@ Program bind_nd(std::span<const uint8_t> image, std::string_view entry,
     if (r.u16(174) || r.u32(152)) reject("unsupported row reshaping or spills");
 
     Program p;
-    p.code = kernel.code();
+    p.code = code(b);
     Extent groups{};
     p.local_size = 1;
     for (unsigned axis = 0; axis < 3; ++axis) {
@@ -236,13 +245,40 @@ ComputeStage bind_cl(std::span<const uint8_t> image, std::string_view entry,
                      Extent groups, uint32_t local) {
     const auto kernel = select({image}, entry);
     const auto [r, b] = kernel;
-    if (r.u32(136) * r.u32(140) * r.u32(144) != local || r.u32(152) ||
-        r.u32(156) != params.size() || r.u16(166) != ssbo.size() ||
+    if (r.u32(156) != params.size() || r.u16(166) != ssbo.size())
+        reject("G2D dispatch incompatible with compute stage");
+    return bind_gpd3(b.bytes, params, ssbo, groups, local);
+}
+
+ComputeStage bind_gpd3(std::span<const uint8_t> blob, std::span<const uint32_t> params,
+                       std::span<const uint32_t> ssbo, Extent groups, uint32_t local) {
+    const View b{blob};
+    if (validate_blob(b) != local || b.u32(632) || params.size() > 64 || ssbo.size() > 8 ||
         (b.bytes[636] != 1 && b.bytes[636] != 2 && b.bytes[636] != 4))
         reject("G2D dispatch incompatible with compute stage");
-    Program p{kernel.code(), {}, groups[0], local, b.bytes[637] != 0, groups[1], groups[2]};
+    Program p{code(b), {}, groups[0], local, b.bytes[637] != 0, groups[1], groups[2]};
     expand(p, b, params, ssbo);
     return {std::move(p), b.bytes[636] == 4};
+}
+
+gemu_csd make_csd(const ComputeStage &stage, uint32_t code, uint32_t uniforms) {
+    const auto &p = stage.program;
+    const auto local = p.local_size;
+    if (!p.groups || p.groups > 65535 || !p.groups_y || p.groups_y > 65535 ||
+        !p.groups_z || p.groups_z > 65535 || !local || local > 256 || local % 16 ||
+        uint64_t(p.groups) * p.groups_y * p.groups_z * (local / 16) > UINT32_MAX)
+        reject("unsupported CL dispatch geometry");
+    gemu_csd csd{};
+    csd.code_bytes = uint32_t(p.code.size() * 8);
+    csd.uniform_bytes = uint32_t(p.uniforms.size() * 4);
+    csd.cfg[0] = p.groups << 16;
+    csd.cfg[1] = p.groups_y << 16;
+    csd.cfg[2] = p.groups_z << 16;
+    csd.cfg[3] = ((local / 16 - 1) << 12) | 0x100 | (local & 255);
+    csd.cfg[4] = p.groups * p.groups_y * p.groups_z * (local / 16);
+    csd.cfg[5] = code | 4u | (p.single_segment ? 2u : 0u) | unsigned(stage.four_threads);
+    csd.cfg[6] = uniforms;
+    return csd;
 }
 
 } // namespace gpuemu::v3d

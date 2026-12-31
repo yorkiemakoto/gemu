@@ -52,3 +52,8 @@ include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
+
+set(GEMU_KUDA_SDK "" CACHE PATH "Optional KUDA sources from ports/kuda/stage.sh")
+if(GEMU_KUDA_SDK)
+    add_subdirectory(ports/kuda)
+endif()

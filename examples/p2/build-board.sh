@@ -27,6 +27,7 @@ if [[ ! -f "$out/.ready" ]]; then
   done
   touch "$out/.ready"
 fi
+if [[ ${2:-} == --sdk-only ]]; then exit 0; fi
 cp "${2:-$src/capture.c}" "$out/capture.c"
 cp "$src/segment.h" "$src/g2d_trace.h" "$src/Makefile" "$out/"
 make -C "$out" capture

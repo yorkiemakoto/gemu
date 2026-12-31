@@ -1,0 +1,136 @@
+[2026-12-31 EwokOS raspberry-pi5-2g x2, macOS arm64 Release + ASan/UBSan]
+input 636999d882fe83e4b96c1e1a55ae0b1dabe9b08e756ab90a8d4faba88dcd253c ops 00586f9d0213b47cfc0e86036f38fc6fb0f651b6ea1ac40bc3657e967a570498 probes e5543b55cbcf57b71099b0e56c52cadd8ea143e3a4d00707d37831d6fc374c95
+argmax_f32_parts qpu 0763ab4a72188b05cf146fd8050f03dc5f9615ba96901cec9a529033fda2f5c0 gpd3 2bdfd783
+atomic_hist qpu 6d44d5d30e0732cac93d18c359a3b67ade41e1de372b3f2189bb0304f495292b gpd3 d396293f
+chunk_sum qpu 674d899bdd352eac0d0eb98289944e77189b668e677ae6aac27fd90553cadbe6 gpd3 49c1e75b
+exchange qpu ced9415622eeb58e53a5e4c76f791d181d33d19c450cc0508ed349cc7cbcc7bd gpd3 05dbc037
+gemm qpu 13f6538d5db76a5548f905a6b6db0efeaaea9c4e83cc9603ed18de1f704ef918 gpd3 cd62b14a
+gemv qpu 43b6d0f82bf23984e730e7caab862ff76c33377ec23eb6f0ba40c837680b7ced gpd3 314b1ffc
+q4_0_row qpu 078c7a319e54920c8cabe20070e7973111f4909314dd9c0a769dcec9b39863bd gpd3 6c4a6839
+q6k_gemv qpu e2d532e0019d9f57aee3bcff38a1e3a56640b4901000989227de09d8c43e8c74 gpd3 96bfbf93
+q8_0_row qpu 2885cd08870bb549f352830fcada09f860ffba97c1ff9bcac1ce4d4278c4b2eb gpd3 3b9a338e
+vec_add qpu eb0f45746ce0c2657a2ddef2de73451477ee02e1ec76e7d6d6c3d32ac28cde47 gpd3 db760315
+vec_mul qpu fa26c264b15b44cc211e8f1fb81ac592b956daf12d47cac3be957961ac34bc1d gpd3 f60c01bb
+PASS GEMU graph=7 launches=15 compared_words=126720 bitwise=yes sha256=07aabee4407008b5adb7762f488efa06fc6d19fd5dce6a2a0404b44428117078
+PASS PI graph=7 launches=15 compared_words=126720 bitwise=yes sha256=07aabee4407008b5adb7762f488efa06fc6d19fd5dce6a2a0404b44428117078
+PASS PI graph=7 launches=15 compared_words=126720 bitwise=yes sha256=07aabee4407008b5adb7762f488efa06fc6d19fd5dce6a2a0404b44428117078
+
+[Pi graph]
+PI g2d_version=71
+PI CL_PROGRAM handle=0 bytes=1684 fnv=db760315
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+graph explicit: chain/cycle-refusal/empty-node/replay/setparams OK
+PI CL_DISPATCH=0 handle=0 groups=10,1,1 local=128
+graph capture: record/instantiate/replay OK
+RASPI5_V3D_GRAPH_OK
+
+[GEMU graph]
+kuda: g2d probe rc=0 version=71
+GEMU CL_PROGRAM handle=8 bytes=1684 fnv=db760315
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+graph explicit: chain/cycle-refusal/empty-node/replay/setparams OK
+GEMU CL_DISPATCH=0 handle=8 groups=10,1,1 local=128 fence=complete waves=80 steps=6757
+graph capture: record/instantiate/replay OK
+RASPI5_V3D_GRAPH_OK
+
+[Pi check]
+PI g2d_version=71
+device=VideoCore VII (V3D 7.1)
+PI CL_PROGRAM handle=0 bytes=1684 fnv=db760315
+PI CL_DISPATCH=0 handle=0 groups=8,1,1 local=128
+done=1 entry=vec_add sync=0
+PI CL_PROGRAM handle=1 bytes=1684 fnv=f60c01bb
+PI CL_DISPATCH=0 handle=1 groups=8,1,1 local=128
+done=2 entry=vec_mul sync=0
+PI CL_DISPATCH=0 handle=0 groups=8,1,1 local=128
+done=3 entry=vec_add sync=0
+PI CL_PROGRAM handle=2 bytes=1316 fnv=49c1e75b
+PI CL_DISPATCH=0 handle=2 groups=1,1,1 local=128
+done=4 entry=chunk_sum sync=0
+PI CL_DISPATCH=0 handle=2 groups=1,1,1 local=128
+done=5 entry=chunk_sum sync=0
+PI CL_DISPATCH=0 handle=2 groups=1,1,1 local=128
+done=6 entry=chunk_sum sync=0
+PI CL_PROGRAM handle=3 bytes=1716 fnv=314b1ffc
+PI CL_DISPATCH=0 handle=3 groups=2,1,1 local=128
+done=7 entry=gemv sync=0
+PI CL_DISPATCH=0 handle=3 groups=2,1,1 local=128
+done=8 entry=gemv sync=0
+PI CL_PROGRAM handle=4 bytes=2180 fnv=cd62b14a
+PI CL_DISPATCH=0 handle=4 groups=2,1,1 local=128
+done=9 entry=gemm sync=0
+PI CL_PROGRAM handle=5 bytes=1412 fnv=2bdfd783
+PI CL_DISPATCH=0 handle=5 groups=4,1,1 local=256
+done=10 entry=argmax_f32_parts sync=0
+PI CL_PROGRAM handle=6 bytes=1028 fnv=d396293f
+PI CL_DISPATCH=0 handle=6 groups=8,1,1 local=128
+done=11 entry=atomic_hist sync=0
+PI CL_PROGRAM handle=7 bytes=1220 fnv=05dbc037
+PI CL_DISPATCH=0 handle=7 groups=3,1,1 local=128
+done=12 entry=exchange sync=0
+PI CL_PROGRAM handle=8 bytes=1588 fnv=3b9a338e
+PI CL_DISPATCH=0 handle=8 groups=1,1,1 local=128
+done=13 entry=q8_0_row sync=0
+PI CL_PROGRAM handle=9 bytes=4564 fnv=6c4a6839
+PI CL_DISPATCH=0 handle=9 groups=1,1,1 local=128
+done=14 entry=q4_0_row sync=0
+PI CL_PROGRAM handle=10 bytes=6932 fnv=96bfbf93
+PI CL_DISPATCH=0 handle=10 groups=1,1,1 local=128
+done=15 entry=q6k_gemv sync=0
+PASS launches=15 fallback=none
+
+[GEMU check]
+kuda: g2d probe rc=0 version=71
+device=GEMU (V3D 7.1)
+GEMU CL_PROGRAM handle=7 bytes=1684 fnv=db760315
+GEMU CL_DISPATCH=0 handle=7 groups=8,1,1 local=128 fence=complete waves=64 steps=5791
+done=1 entry=vec_add sync=0
+GEMU CL_PROGRAM handle=9 bytes=1684 fnv=f60c01bb
+GEMU CL_DISPATCH=0 handle=9 groups=8,1,1 local=128 fence=complete waves=64 steps=5791
+done=2 entry=vec_mul sync=0
+GEMU CL_DISPATCH=0 handle=7 groups=8,1,1 local=128 fence=complete waves=64 steps=5791
+done=3 entry=vec_add sync=0
+GEMU CL_PROGRAM handle=11 bytes=1316 fnv=49c1e75b
+GEMU CL_DISPATCH=0 handle=11 groups=1,1,1 local=128 fence=complete waves=8 steps=2238
+done=4 entry=chunk_sum sync=0
+GEMU CL_DISPATCH=0 handle=11 groups=1,1,1 local=128 fence=complete waves=8 steps=717
+done=5 entry=chunk_sum sync=0
+GEMU CL_DISPATCH=0 handle=11 groups=1,1,1 local=128 fence=complete waves=8 steps=367
+done=6 entry=chunk_sum sync=0
+GEMU CL_PROGRAM handle=13 bytes=1716 fnv=314b1ffc
+GEMU CL_DISPATCH=0 handle=13 groups=2,1,1 local=128 fence=complete waves=16 steps=6143
+done=7 entry=gemv sync=0
+GEMU CL_DISPATCH=0 handle=13 groups=2,1,1 local=128 fence=complete waves=16 steps=6062
+done=8 entry=gemv sync=0
+GEMU CL_PROGRAM handle=15 bytes=2180 fnv=cd62b14a
+GEMU CL_DISPATCH=0 handle=15 groups=2,1,1 local=128 fence=complete waves=16 steps=6124
+done=9 entry=gemm sync=0
+GEMU CL_PROGRAM handle=17 bytes=1412 fnv=2bdfd783
+GEMU CL_DISPATCH=0 handle=17 groups=4,1,1 local=256 fence=complete waves=64 steps=10025
+done=10 entry=argmax_f32_parts sync=0
+GEMU CL_PROGRAM handle=19 bytes=1028 fnv=d396293f
+GEMU CL_DISPATCH=0 handle=19 groups=8,1,1 local=128 fence=complete waves=64 steps=2225
+done=11 entry=atomic_hist sync=0
+GEMU CL_PROGRAM handle=21 bytes=1220 fnv=05dbc037
+GEMU CL_DISPATCH=0 handle=21 groups=3,1,1 local=128 fence=complete waves=24 steps=1260
+done=12 entry=exchange sync=0
+GEMU CL_PROGRAM handle=23 bytes=1588 fnv=3b9a338e
+GEMU CL_DISPATCH=0 handle=23 groups=1,1,1 local=128 fence=complete waves=8 steps=1590
+done=13 entry=q8_0_row sync=0
+GEMU CL_PROGRAM handle=25 bytes=4564 fnv=6c4a6839
+GEMU CL_DISPATCH=0 handle=25 groups=1,1,1 local=128 fence=complete waves=8 steps=577
+done=14 entry=q4_0_row sync=0
+GEMU CL_PROGRAM handle=27 bytes=6932 fnv=96bfbf93
+GEMU CL_DISPATCH=0 handle=27 groups=1,1,1 local=128 fence=complete waves=8 steps=32428
+done=15 entry=q6k_gemv sync=0
+PASS launches=15 fallback=none

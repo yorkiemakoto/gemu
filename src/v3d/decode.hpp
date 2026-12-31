@@ -14,10 +14,12 @@ enum class Op {
 
 enum class Target : uint8_t { discard = 6, unifa = 9, tmud = 11, tmua = 12, tmuau = 13, syncb = 18 };
 
+enum class Unpack { absolute, none, low, high };
+
 struct Source {
     uint32_t value = 0;
     bool immediate = false;
-    bool absolute = false;
+    Unpack unpack = Unpack::none;
 };
 
 struct Slot {

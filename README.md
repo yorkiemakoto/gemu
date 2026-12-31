@@ -10,10 +10,11 @@ GEMU runs SIMD16 compute programs on a CPU. Use it to test small kernels against
 | [V3D 7.1 (P1)](docs/v3d-p1.md) | A subset of native QPU integer and FP32 instructions, raw or in kudacc KFAT/KVD7 images | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
 | [V3D 7.1 (P2.1 / P2.2)](docs/v3d-p2.md) | Ordered CSD queue, buffer objects, fences and EwokOS captures | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
 | [V3D 7.1 (P2.3)](docs/v3d-p23.md) | Multi-wave groups, barriers, integer atomics and 3D grids | `gemu diff examples/p23/exchange.gemutrace` |
+| [KUDA Runtime (P2.4)](docs/v3d-p24.md) | EwokOS KUDA applications, raspi5 BSP and V3D compute queue | `KUDA_DEVICE=gemu` · optional CMake target `gemu::kuda` |
 
 ## Build and test
 
-Start in the repository root with a fresh `build-release` directory. Use a little-endian host, CMake 3.20+, Ninja and compilers for C11 and C++20. All example inputs are included. You can build without kudacc, Mesa or external images.
+Start in the repository root with a fresh `build-release` directory. Use a little-endian host, CMake 3.20+, Ninja and compilers for C11 and C++20. The default examples include their inputs. You can build without kudacc, Mesa or external images.
 
 ```sh
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -49,6 +50,10 @@ Both programs reduce 1,003 values to 63, then 4, then 1. [V1](examples/reduce_su
 ```
 
 The raw program writes lane IDs `0x0` through `0xf` in 11 steps. `OK` reports execution only. Add `--trace` to inspect each instruction on stderr.
+
+## Run a KUDA application
+
+The [runtime and Pi 5 guide](docs/v3d-p24.md) stages an external SDK in a private build directory. The upstream graph application and a [KUDA client](examples/p24/check.c) run on both GEMU on the Mac and V3D on the Pi. In each of two Pi runs, all 126,720 words read after the client's 15 dispatches matched the CPU reference bit for bit.
 
 ## Scope
 

@@ -121,19 +121,11 @@ Capture parse_trace(std::span<const uint8_t> bytes) {
         reject("capture failed: dispatch=" + std::to_string(int32_t(submit)) +
                " finish=" + std::to_string(int32_t(finish)));
     auto stage = bind_cl(image, d.entry, params, ssbo, {groups, y, z}, local);
+    const auto code = allocator.reserve(stage.program.code.size() * 8);
+    const auto unif = allocator.reserve(std::max(size_t{4}, stage.program.uniforms.size() * 4));
+    d.csd = make_csd(stage, code, unif);
     d.code = std::move(stage.program.code);
     d.uniforms = std::move(stage.program.uniforms);
-    auto &csd = d.csd;
-    csd.code_bytes = uint32_t(d.code.size() * 8);
-    csd.uniform_bytes = uint32_t(d.uniforms.size() * 4);
-    csd.cfg[0] = groups << 16;
-    csd.cfg[1] = y << 16;
-    csd.cfg[2] = z << 16;
-    csd.cfg[3] = ((local / 16 - 1) << 12) | 0x100 | (local & 255);
-    csd.cfg[4] = groups * y * z * (local / 16);
-    csd.cfg[5] = allocator.reserve(csd.code_bytes) | 4u |
-                 (stage.program.single_segment ? 2u : 0u) | unsigned(stage.four_threads);
-    csd.cfg[6] = allocator.reserve(std::max(4u, csd.uniform_bytes));
 
     // No post-dispatch byte is reachable from the Dispatch passed to replay().
     for (const auto &bo : d.buffers)

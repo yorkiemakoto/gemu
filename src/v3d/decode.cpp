@@ -33,9 +33,8 @@ void set_flags(Instruction &i, unsigned f) {
 Op floating(Slot &s, unsigned code, Op op) {
     if ((code & 0x30) != 0) reject("packed floating output");
     const unsigned a = (code >> 2) & 3, b = code & 3;
-    if (a > 1 || b > 1) reject("half floating input");
-    s.x.absolute = !a;
-    s.y.absolute = !b;
+    s.x.unpack = Unpack(a);
+    s.y.unpack = Unpack(b);
     return op;
 }
 
@@ -243,7 +242,8 @@ std::string describe_slot(const Slot &s) {
     auto operand = [&](Source src) {
         if (src.immediate) os << ", 0x" << std::hex << src.value << std::dec;
         else os << ", rf" << src.value;
-        if (src.absolute) os << ".abs";
+        static constexpr const char *suffix[] = {".abs", "", ".l", ".h"};
+        os << suffix[unsigned(src.unpack)];
     };
     if (sources(s.op)) operand(s.x);
     if (sources(s.op) == 2) operand(s.y);

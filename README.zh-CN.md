@@ -10,10 +10,11 @@ GEMU 在 CPU 上执行 SIMD16 计算程序。无需 GPU，就能用独立的 CPU
 | [V3D 7.1（P1）](docs/v3d-p1.zh-CN.md) | 原生 QPU 整数和 FP32 指令子集，支持原始指令流及 kudacc 的 KFAT/KVD7 镜像 | `gemu v3d run` / `disasm` · [C++20 API](include/gemu/v3d.hpp) |
 | [V3D 7.1（P2.1 / P2.2）](docs/v3d-p2.zh-CN.md) | 有序 CSD 队列、BO 与 Fence、EwokOS 板端捕获 | `gemu replay` / `diff` · [C11 ABI](include/gemu/device.h) |
 | [V3D 7.1（P2.3）](docs/v3d-p23.zh-CN.md) | 多波工作组、屏障、整数原子操作与三维派发 | `gemu diff examples/p23/exchange.gemutrace` |
+| [KUDA Runtime（P2.4）](docs/v3d-p24.zh-CN.md) | 原版 EwokOS KUDA 应用、树莓派 BSP 与 V3D 计算队列 | `KUDA_DEVICE=gemu` · 可选 CMake 目标 `gemu::kuda` |
 
 ## 构建与测试
 
-在仓库根目录执行以下命令，使用全新的 `build-release` 目录。需要小端主机、CMake 3.20+、Ninja 及支持 C11 和 C++20 的编译器。仓库已包含示例输入，构建无需 kudacc、Mesa 或外部镜像。
+在仓库根目录执行以下命令，使用全新的 `build-release` 目录。需要小端主机、CMake 3.20+、Ninja 及支持 C11 和 C++20 的编译器。仓库已包含默认示例的输入，构建无需 kudacc、Mesa 或外部镜像。
 
 ```sh
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -49,6 +50,10 @@ PASS V3D 7.1 entry=chunk_sum check=sum n=1003 outputs=1 max_abs_error=0 sum=1.93
 ```
 
 这段原始程序用 11 步写入通道号 `0x0` 到 `0xf`。`OK` 只表示执行成功。加上 `--trace` 可在标准错误流查看逐条指令。
+
+## 运行 KUDA 应用
+
+[接入与板测指南](docs/v3d-p24.zh-CN.md)说明如何在独立构建目录中使用外部 SDK。上游图应用和[同源 KUDA 客户端](examples/p24/check.c)分别经 Mac 上的 GEMU 与 Pi 5 上的 V3D 执行。两轮板测中，每轮 15 次派发读回的 126,720 个字均与 CPU 参考逐位一致。
 
 ## 适用范围
 

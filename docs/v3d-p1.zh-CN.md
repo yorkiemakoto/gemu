@@ -48,7 +48,7 @@ P1 解释 VideoCore VII 的原生 QPU 计算指令。可以执行独立机器码
 | [镜像与派发](../src/v3d/image.cpp) | KFAT v1 arch 71 / kind 4、KVD7 v1 两种记录、GPD3 v6 计算段，按参数序号和反射表绑定，QUNIFORM 0 / 1 / 19，grid_stride 的 X 轴最多 24 组 | 同时验证 580、584 字节两种布局，拒绝歧义。1–3 维，每轴 1–65535 组，每组 1–256 个调用。无 spill、rows_per_group 或 KVD7 共享内存分配 |
 | [指令解码](../src/v3d/decode.cpp) | 完整预解码所选入口，最多 65536 字。ADD 与 MUL 两槽、信号、4 个读地址及 48 个小立即数 | 未支持的操作、打包、魔术地址、冲突写回均显式失败。错误列出 PC 和原字，容器与绑定错误在取指前报告 |
 | [SIMD 执行](../src/v3d/execute.cpp) | 每向量 64 个 16×32 位寄存器，EIDX，rf3 给出组 X/Y，rf2 给出组 Z 和线性局部索引。两槽先读旧值和谓词，再提交寄存器、标志与信号 | 各组依次执行，组内各波交错执行。尾部仍启动完整工作组，由真实代码中的比较及谓词屏蔽。无物理 TIDX 调度、图形样本掩码或周期模型 |
-| 整数与浮点 | MOV、加减、MIN/MAX、移位、ROR、位运算、CLZ、SMUL24、MULTOP + UMUL24、FP32 加减乘、MIN/MAX、FCMP 标志、绝对值、整浮转换、倒数、倒平方根、EXP2、LOG2 | 以主机 float 和数学库近似。未验证非正规数、NaN 选择、带符号零或 SFU 逐位舍入。无半精度打包，浮点转整数超范围时报错 |
+| 整数与浮点 | MOV、加减、MIN/MAX、移位、ROR、位运算、CLZ、SMUL24、MULTOP + UMUL24、FP32 加减乘、MIN/MAX、FCMP 标志、绝对值、整浮转换、倒数、倒平方根、EXP2、LOG2 | 以主机 float 和数学库近似。未验证非正规数、NaN 选择、带符号零或 SFU 逐位舍入。FP32 操作数可用 `.l` 和 `.h` 解包半精度输入，见[量化核实测](v3d-p24.zh-CN.md)。不支持打包输出，浮点转整数超范围时报错 |
 | 控制 | A/B 条件与反条件，PUSHZ/N/C 和部分更新组合，A0/NA0、ANY/ALL、相对分支、3 条延迟槽 | 比较进位覆盖 MIN、SUB、ADD、FCMP。只支持计算用 MSFIGN none/p，仅有效通道参与。无绝对地址、链接寄存器或分支延迟槽内的 uniform 操作 |
 | 访存 | LDUNIF、LDUNIFRF、UNIFA 与递增读取，TMUD、TMUA、TMUAU、LDTMU、TMUWT。按发射顺序返回 32 位标量及 vec2/3/4 数据 | 4 字节对齐，32 位 IOVA，限 256 MiB 映射。TMUWT 完成本波未决写入。无纹理或缓存模型 |
 | [工作组](v3d-p23.zh-CN.md) | 配合 THRSW 的 BARRIERID → SYNCB，按轮释放，组内私有 TMU 窗口，32 位原子 INC/DEC、ADD、AND 和 OR，返回旧值 | 每个超级组只含一组。无任意 TSY 程序、比较交换、浮点原子或设备级会合 |

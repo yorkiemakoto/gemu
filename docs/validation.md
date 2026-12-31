@@ -6,12 +6,14 @@
 
 macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
-| Build | Included inputs | With both EwokOS images |
-| --- | ---: | ---: |
-| Release | 112/112 | 151/151 |
-| Debug + ASan/UBSan | 112/112 | 151/151 |
+| Build | Included inputs | With both EwokOS images | Both images + KUDA + waves |
+| --- | ---: | ---: | ---: |
+| Release | 112/112 | 151/151 | 156/156 |
+| Debug + ASan/UBSan | 112/112 | 151/151 | 156/156 |
 
 [CTest](../tests/CMakeLists.txt) adds 10 checks to the P2.2 baseline of 102. The optional images add 26 and 13 tests respectively. Python 3.8+ enables two default reference tests and two external capture tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
+
+The [P2.4 build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
 
 ## Reproduce
 

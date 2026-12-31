@@ -60,6 +60,21 @@ void alu() {
         CHECK(rf[6][l] == UINT32_MAX - 1 && rf[7][l] == 1);
         CHECK(rf[10][l] == 0x40000000 && rf[11][l] == 0x3f800000);
     }
+    // FADD and FMUL both unpack rf0.l and rf0.h. 1.5 + (-2), 1.5 * (-2).
+    constexpr uint64_t halves = 0x6c0002ca0b000000;
+    CHECK(q::disassemble(halves).find("rf0.l, rf0.h") != std::string::npos);
+    auto half = program({uniform, halves}, {0xc0003e00});
+    for (unsigned n : {15u, 16u, 17u}) {
+        half.local_size = n;
+        auto last = q::run(half).last_rf;
+        CHECK(last[10][0] == 0xbf000000 && last[11][0] == 0xc0400000);
+    }
+    half.uniforms[0] = 0x3c000001;
+    CHECK(q::run(half).last_rf[11][0] == 0x33800000); // 2^-24 * 1
+    half.uniforms[0] = 0x3c008000;
+    CHECK(q::run(half).last_rf[11][0] == 0x80000000);
+    expect([&] { q::disassemble(halves | (1ull << 28)); }, "packed floating output");
+
     auto cvt = program({uniform, 0x38002184f603f024, 0x38002185f503f127}, {123456});
     CHECK(q::run(cvt).last_rf[5][0] == 123456);
     cvt.uniforms[0] = UINT32_MAX;
