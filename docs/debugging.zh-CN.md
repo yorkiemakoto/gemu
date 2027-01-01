@@ -1,15 +1,49 @@
 # 跟踪指令与定位故障
 
-[文档索引](README.zh-CN.md) · [English](debugging.md) · [支持矩阵](v3d-p1.zh-CN.md)
+[文档索引](README.zh-CN.md) · [English](debugging.md) · [PTX 与 AMDGPU](compute.zh-CN.md#指令覆盖范围) · [V3D](v3d-p1.zh-CN.md)
 
-[Release 构建](../README.zh-CN.md)完成后在仓库根目录执行。CLI 向标准错误流报告错误，退出码为 1，`diff` 发现差异时返回 2。`--trace` 支持 V3D 运行与捕获回放，V1 可根据错误中的轮次、组号、PC 和通道定位。
+[Release 构建](../README.zh-CN.md)完成后在仓库根目录执行。CLI 向标准错误流报告错误，退出码为 1，`diff` 发现差异时返回 2。显式指定 `--backend`，或使用 `v3d run`、`replay`、`diff` 时，可以加 `--trace`。原版 V1 命令可根据错误中的轮次、组号、PC 和通道定位。
 
 | 现象 | 首先检查 |
 | --- | --- |
+| 内核只在某个后端通过 | [检查输入文件、校验方式和最后写入的通道](#跟踪最后一次写入) |
 | 退出 1，带通道号和地址 | [对照最后一个活跃地址与映射范围](#复现一次越界写入) |
 | 退出 1，提示超限或 CPU 结果不一致 | [检查预算与校验模式](#区分预算耗尽与校验失败) |
 | `diff` 退出 2 | [定位 GEMU 中最后的写入者](#捕获记录)，再检查内核对执行顺序的要求 |
 | 客体已写回却未唤醒 | [检查中断屏蔽、应答和等待状态](../ports/qemu/README.zh-CN.md#联合运行和中断超时) |
+
+## 跟踪最后一次写入
+
+用三个目标运行[同一个内核](compute.zh-CN.md#选择目标)。摘要写到标准输出。分别保存各次运行的标准错误流，再取出各自的最后一条写入记录。
+
+```sh
+g=./build-release/gemu
+d=examples/compute
+"$g" run "$d/shared.ptx" --backend ptx \
+  --entry pair_add --local 128 --check fadd --trace 2>build-release/ptx.trace
+"$g" run "$d/shared-gfx900.elf" --backend gfx900 \
+  --entry pair_add --local 128 --check fadd --trace 2>build-release/gcn.trace
+"$g" run "$d/shared-gfx1030.elf" --backend gfx1030 \
+  --entry pair_add --local 128 --check fadd --trace 2>build-release/rdna.trace
+for target in ptx gcn rdna; do
+  grep ' store address=' "build-release/$target.trace" | tail -1
+done
+```
+
+```text
+group=7 wave=3 pc=20 lane=10 store address=0x118000fa8 value=0xc0400000
+group=7 wave=1 pc=31 lane=42 store address=0x118000fa8 value=0xc0400000
+group=7 wave=3 pc=34 lane=10 store address=0x118000fa8 value=0xc0400000
+```
+
+最后三行都对应下标 1,002，地址为 `0x118000000 + 4 × 1002`，写入的字均为 `0xc0400000`（FP32 的 −3）。通道号各异是因为[波宽不同](architecture.zh-CN.md#最后-64-个线程)。排错时先对照下标与写入位值。PC 只在各自的编译产物内有意义。
+
+| 诊断 | 检查方法 |
+| --- | --- |
+| `AMDGPU: ELF target mismatch` | `shared-gfx900.elf` 对应 `gfx900`，`shared-gfx1030.elf` 对应 `gfx1030`。改名不会改变文件中的目标架构。 |
+| `reference mismatch index=0` | 用 `run --backend` 校验 FP32 的 `pair_add` 时选 `--check fadd`。`--check add` 在这里表示整数加法，在 `v3d run` 中表示 FP32 加法。 |
+| `step limit reached` | 根据错误中的组号、波号和 PC 查找位置。一次派发的所有波共用同一份步数预算。 |
+| `unsupported opcode` 或 `unsupported instruction` | 查看[指令覆盖范围](compute.zh-CN.md#指令覆盖范围)。即使输入会跳过某条指令，加载时也可能因它而拒绝程序。 |
 
 ## 跟踪一次写入
 
@@ -76,7 +110,7 @@ grep 'store address=0x40004f94' build-release/writers.log
 python3 examples/p2/verify.py ./build-release/gemu
 ```
 
-原记录应通过。故意制造的差异中，`bo=2 index=997` 表示第三个缓冲区中下标为 997 的字。换址后地址为 `0x40004000 + 4 × 997 = 0x40004f94`，在跟踪中对应 `group=7 wave=6 lane=5 pc=25` 的写入。脚本末行应为 `negative_exit=2 replay_unchanged=yes original_unchanged=yes`。完整诊断见[捕获指南](v3d-p2.zh-CN.md#离线回放)。
+原记录应通过。故意制造的差异中，`bo=2 index=997` 表示第三个缓冲区中下标为 997 的字。换址后地址为 `0x40004000 + 4 × 997 = 0x40004f94`，在跟踪中对应 `group=7 wave=6 lane=5 pc=25` 的写入。[V3D 写入掩码](gemu.svg)展示了这一波的通道 0 至 10 写入下标 992 至 1,002 的情况。脚本末行应为 `negative_exit=2 replay_unchanged=yes original_unchanged=yes`。完整诊断见[捕获指南](v3d-p2.zh-CN.md#离线回放)。
 
 排查自己的样本时，从报告的 BO 和下标出发，核对日志开头的换址基址、重建的 CFG 和展开的 uniform。若 GEMU 从未写过该字，先检查派发范围、保护区和谓词，再分析算术指令。跟踪只能定位模拟器中的写入者。
 

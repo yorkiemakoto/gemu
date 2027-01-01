@@ -22,6 +22,31 @@ All V3D host paths share the [QPU scheduler](../src/v3d/execute.cpp). Only the p
 
 The V1 and V3D instruction sets use 64-bit words and different encodings. They share checked memory and C error handling. The [dispatch layer](../src/compute/backend.cpp) reuses their interpreters. PTX text and AMDGPU ELF objects have their own loaders and execution state. The CLI owns input generation and reference checks.
 
+## The last 64 threads
+
+The [quickstart](../README.md#quickstart) asks [`pair_add`](../examples/v3d/kernels.cu) for 1,003 sums. The launch rounds up to eight groups of 128 threads. Within each group, `wave` starts at zero. A thread's global index is `group × 128 + wave × lanes + lane` for this kernel.
+
+The [README banner](../README.md) maps indices 960–1,023 to the last part of group 7. The kernel tests `i < n`. All four programs write the same 43 sums in this range.
+
+| Backend | Waves in group 7 covering this range | Stores per wave | Last writer of index 1,002 |
+| --- | --- | --- | --- |
+| V3D 7.1 | 4–7 | 16 + 16 + 11 + 0 | Wave 6, lane 10 |
+| PTX | 2–3 | 32 + 11 | Warp 3, lane 10 |
+| gfx900 | 1 | 43 | Wave 1, lane 42 |
+| gfx1030 | 2–3 | 32 + 11 | Wave 3, lane 10 |
+
+The 21 threads that skip the store belong to the padded grid. The [21 guard words](compute.md#checked-and-manual-launches) belong to the test harness, eight before the output and thirteen after it. Changing `--size` changes the padding independently of the guards.
+
+### NVIDIA PTX
+
+The [PTX interpreter](../src/compute/ptx.cpp) keeps a program counter (PC) and register values for each thread. It issues the lowest live PC in a warp. A predicate chooses which threads at that PC execute the instruction. A branch redirects just those threads, and a return retires its callers. The trace uses `wave` for a warp and counts instructions from the start of the entry.
+
+### AMD GCN and RDNA 2
+
+The [ELF loader](../src/compute/amd_image.cpp) checks the selected target and binds kernel arguments using the metadata. The [decoder](../src/compute/amd_decode.cpp) selects the generation's encoding. A [wave](../src/compute/amd.cpp) shares a PC and scalar registers. Each lane has vector registers. The `EXEC` mask selects lanes for vector operations. A scalar global load runs once per wave and appears as `scope=scalar`.
+
+An AMD PC counts 32-bit words, so a multiword instruction advances it by more than one. [Trace the last store](debugging.md#trace-the-last-store) to compare the same output across these instruction sets. See the [coverage limits](compute.md#instruction-coverage) before bringing a new program.
+
 ## GPUEMU-V1
 
 1. [The loader](../cli/main.cpp) reads the output shape and reference operation from the first line. It generates `A[i] = i + 1` and `B[i] = 2*i + 3`. Slots 0 and 1 hold inputs. Slot 2 holds output.
@@ -46,4 +71,4 @@ The [device queue](v3d-p2.md) retains mappings at submission. At fence wait the 
 
 ## Fault boundary
 
-[AddressSpace](../src/memory.cpp) checks byte ranges, overflow and word alignment. V1 accesses stay within the region containing the bound slot address. QPU memory instructions supply their own 32-bit GPU addresses. The engines stop at a fault and retain prior stores. See [tracing and errors](debugging.md) for reproductions.
+[AddressSpace](../src/memory.cpp) checks byte ranges, overflow and word alignment. V1 accesses stay within the region containing the bound slot address. QPU memory instructions supply their own 32-bit GPU addresses. PTX and AMDGPU use 64-bit byte addresses and check the access permissions of each mapping. All backends stop at a fault and retain prior stores. See [tracing and errors](debugging.md) for reproductions.

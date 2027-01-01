@@ -6,11 +6,61 @@
 
 | Need | Interface | Small client |
 | --- | --- | --- |
-| Choose a compute architecture at runtime | [C++20 dispatch](compute.md#library-contract) · [backend.hpp](../include/gemu/backend.hpp) | [crosscheck.cpp](../examples/compute/crosscheck.cpp) |
+| Choose a compute architecture at runtime | [C++20 dispatch](#dispatch-a-compiled-kernel) · [backend.hpp](../include/gemu/backend.hpp) | [crosscheck.cpp](../examples/compute/crosscheck.cpp) |
 | Execute a V1 program | [C11 context](#gpuemu-v1-c-abi) | [c_smoke.c](../tests/c_smoke.c) |
 | Run a QPU kernel directly | [C++20 program and buffers](#v3d-71-c20-api) | [pair_add.cpp](../examples/v3d/pair_add.cpp) |
 | Submit CSD jobs or replay a capture | [C11 queue and C++20 capture reader](#v3d-device-and-capture) | [device.c](../tests/device.c) · [trace.cpp](../tests/trace.cpp) |
 | Provide guest RAM and IRQ callbacks | [C11 MMIO](#v3d-mmio-c11-abi) · [Timing](#optional-v3d-timing) | [lanes.c](../examples/p3/lanes.c) |
+
+## Dispatch a compiled kernel
+
+Use [`gemu::compute`](../include/gemu/backend.hpp) to switch targets without changing the argument layout. After the [quickstart](../README.md#quickstart), save this complete client as `build-release/add.cpp`. It gives [`pair_add`](../examples/v3d/kernels.cu) two FP32 inputs, a writable output and a length of one.
+
+```cpp
+#include <gemu/backend.hpp>
+#include <bit>
+#include <exception>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <vector>
+
+int main(int argc, char **argv) try {
+    using namespace gemu::compute;
+    if (argc != 3) return 2;
+    std::ifstream file(argv[2], std::ios::binary);
+    if (!file) return 2;
+    std::vector<uint8_t> image(std::istreambuf_iterator<char>{file}, {});
+    uint32_t a[]{std::bit_cast<uint32_t>(1.0f)};
+    uint32_t b[]{std::bit_cast<uint32_t>(2.0f)};
+    uint32_t c[]{0};
+    Buffer buffers[]{{0x1000, a, Access::read},
+                     {0x2000, b, Access::read},
+                     {0x3000, c, Access::write}};
+    uint64_t args[]{0x1000, 0x2000, 0x3000, 1};
+    Dispatch job{backend(argv[1]).id, image, "pair_add", 1, args, 128};
+    const auto result = run(job, buffers);
+    const float sum = std::bit_cast<float>(c[0]);
+    std::cout << argv[1] << " sum=" << sum << " stores=" << result.stores << '\n';
+    return sum == 3.0f && result.stores == 1 ? 0 : 1;
+} catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}
+```
+
+```sh
+b=build-release
+c++ -std=c++20 -Iinclude "$b/add.cpp" "$b/libgemu.a" -o "$b/add"
+"$b/add" ptx examples/compute/shared.ptx
+"$b/add" gfx900 examples/compute/shared-gfx900.elf
+"$b/add" gfx1030 examples/compute/shared-gfx1030.elf
+"$b/add" v3d examples/v3d/kernels.v3d
+```
+
+Each invocation prints its backend followed by `sum=3 stores=1`. The first `1` in `Dispatch` sets the launch extent. The last argument in `args` tells the kernel how many elements are valid. That length check prevents the other 127 threads from touching memory.
+
+The numeric addresses identify buffers in GEMU's address space. Keep the program, arguments and arrays alive until `run` returns. See the [library contract](compute.md#library-contract) for limits and fault behavior. For multiple dispatches and guard checks, see [crosscheck.cpp](../examples/compute/crosscheck.cpp).
 
 ## Compile the examples
 
@@ -21,7 +71,8 @@ cc -std=c11 -Iinclude -c tests/c_smoke.c -o build-release/smoke.o
 c++ build-release/smoke.o build-release/libgemu.a -o build-release/smoke
 ./build-release/smoke
 
-c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o build-release/pair_add
+c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp \
+  build-release/libgemu.a -o build-release/pair_add
 ./build-release/pair_add examples/v3d/kernels.v3d
 ```
 
@@ -36,7 +87,8 @@ If a C client links with undefined C++ symbols, compile its source with `cc` and
 | CLI and build target | `gemu` | `gpuemu` |
 | Library target and archive | `gemu_lib`, `libgemu.a` | `gpuemu_lib`, `libgpuemu.a` |
 | C11 | `<gemu/gemu.h>`, `<gemu/v1.h>`, `gemu_*` | `<gpuemu/gpuemu.h>`, `<gpuemu/v1.h>`, `gpuemu_*` |
-| C++20 | `<gemu/v3d.hpp>`, `gemu::v3d` | `<gpuemu/v3d.hpp>`, `gpuemu::v3d` |
+| C++20 compute | `<gemu/backend.hpp>`, `gemu::compute` | GEMU only |
+| C++20 V3D | `<gemu/v3d.hpp>`, `gemu::v3d` | `<gpuemu/v3d.hpp>`, `gpuemu::v3d` |
 | CMake options | `GEMU_SANITIZE`, `GEMU_EWOKOS_IMAGE`, `GEMU_EWOKOS_LEGACY_IMAGE` | Same suffixes with the `GPUEMU_` prefix |
 
 Link one archive. Both export both sets of C functions and share the original types, context and thread-local error state. `gemu::v3d` aliases the original V3D namespace. The separate `gemu::compute` interface uses C++20 and leaves the C ABI unchanged. Both commands print `gemu` in help and diagnostics. The V1 program header and device name stay `GPUEMU-V1`. When both option spellings are defined, CMake uses `GEMU_*`, including cached values.

@@ -6,11 +6,61 @@
 
 | 需求 | 接口 | 最小示例 |
 | --- | --- | --- |
-| 在运行时选择计算架构 | [C++20 派发接口](compute.zh-CN.md#库接口约定) · [backend.hpp](../include/gemu/backend.hpp) | [crosscheck.cpp](../examples/compute/crosscheck.cpp) |
+| 在运行时选择计算架构 | [C++20 派发接口](#派发已编译的内核) · [backend.hpp](../include/gemu/backend.hpp) | [crosscheck.cpp](../examples/compute/crosscheck.cpp) |
 | 执行 V1 程序 | [C11 上下文](#gpuemu-v1-c-abi) | [c_smoke.c](../tests/c_smoke.c) |
 | 直接运行 QPU 内核 | [C++20 程序与缓冲区](#v3d-71-c20-api) | [pair_add.cpp](../examples/v3d/pair_add.cpp) |
 | 提交 CSD 作业或回放捕获 | [C11 队列和 C++20 捕获读取器](#v3d-设备与捕获) | [device.c](../tests/device.c) · [trace.cpp](../tests/trace.cpp) |
 | 提供客体 RAM 和 IRQ 回调 | [C11 MMIO](#v3d-mmio-的-c11-abi) · [时序](#可选-v3d-时序) | [lanes.c](../examples/p3/lanes.c) |
+
+## 派发已编译的内核
+
+使用 [`gemu::compute`](../include/gemu/backend.hpp) 切换目标时，可以保留同一套参数布局。完成[快速开始](../README.zh-CN.md#快速开始)后，将下面的完整程序保存为 `build-release/add.cpp`。它给 [`pair_add`](../examples/v3d/kernels.cu) 传入两个 FP32 输入、一个可写输出和长度 1。
+
+```cpp
+#include <gemu/backend.hpp>
+#include <bit>
+#include <exception>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <vector>
+
+int main(int argc, char **argv) try {
+    using namespace gemu::compute;
+    if (argc != 3) return 2;
+    std::ifstream file(argv[2], std::ios::binary);
+    if (!file) return 2;
+    std::vector<uint8_t> image(std::istreambuf_iterator<char>{file}, {});
+    uint32_t a[]{std::bit_cast<uint32_t>(1.0f)};
+    uint32_t b[]{std::bit_cast<uint32_t>(2.0f)};
+    uint32_t c[]{0};
+    Buffer buffers[]{{0x1000, a, Access::read},
+                     {0x2000, b, Access::read},
+                     {0x3000, c, Access::write}};
+    uint64_t args[]{0x1000, 0x2000, 0x3000, 1};
+    Dispatch job{backend(argv[1]).id, image, "pair_add", 1, args, 128};
+    const auto result = run(job, buffers);
+    const float sum = std::bit_cast<float>(c[0]);
+    std::cout << argv[1] << " sum=" << sum << " stores=" << result.stores << '\n';
+    return sum == 3.0f && result.stores == 1 ? 0 : 1;
+} catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}
+```
+
+```sh
+b=build-release
+c++ -std=c++20 -Iinclude "$b/add.cpp" "$b/libgemu.a" -o "$b/add"
+"$b/add" ptx examples/compute/shared.ptx
+"$b/add" gfx900 examples/compute/shared-gfx900.elf
+"$b/add" gfx1030 examples/compute/shared-gfx1030.elf
+"$b/add" v3d examples/v3d/kernels.v3d
+```
+
+四次运行都会打印后端名和 `sum=3 stores=1`。`Dispatch` 中的 `1` 指定派发规模，`args` 末尾的 `1` 告诉内核有效元素有几个。内核检查长度后，组中其余 127 个线程会跳过访存。
+
+数值地址指向 GEMU 地址空间中的缓冲区。程序、参数和数组必须保持有效，直到 `run` 返回。限制与错误处理见[库接口约定](compute.zh-CN.md#库接口约定)。多次派发与保护字校验见 [crosscheck.cpp](../examples/compute/crosscheck.cpp)。
 
 ## 编译示例
 
@@ -21,7 +71,8 @@ cc -std=c11 -Iinclude -c tests/c_smoke.c -o build-release/smoke.o
 c++ build-release/smoke.o build-release/libgemu.a -o build-release/smoke
 ./build-release/smoke
 
-c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o build-release/pair_add
+c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp \
+  build-release/libgemu.a -o build-release/pair_add
 ./build-release/pair_add examples/v3d/kernels.v3d
 ```
 
@@ -36,7 +87,8 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 | 命令与构建目标 | `gemu` | `gpuemu` |
 | 库目标和静态库 | `gemu_lib`、`libgemu.a` | `gpuemu_lib`、`libgpuemu.a` |
 | C11 | `<gemu/gemu.h>`、`<gemu/v1.h>`、`gemu_*` | `<gpuemu/gpuemu.h>`、`<gpuemu/v1.h>`、`gpuemu_*` |
-| C++20 | `<gemu/v3d.hpp>`、`gemu::v3d` | `<gpuemu/v3d.hpp>`、`gpuemu::v3d` |
+| C++20 统一计算 | `<gemu/backend.hpp>`、`gemu::compute` | 仅提供 GEMU 名称 |
+| C++20 V3D | `<gemu/v3d.hpp>`、`gemu::v3d` | `<gpuemu/v3d.hpp>`、`gpuemu::v3d` |
 | CMake 选项 | `GEMU_SANITIZE`、`GEMU_EWOKOS_IMAGE`、`GEMU_EWOKOS_LEGACY_IMAGE` | 同后缀的 `GPUEMU_` 前缀选项 |
 
 只需链接一份静态库。两份库都导出新旧 C 函数，沿用相同的类型、上下文和线程局部错误状态。`gemu::v3d` 是原 V3D 命名空间的别名。`gemu::compute` 是独立的 C++20 接口，不改变原有 C ABI。两个命令的帮助和错误信息均使用 `gemu`。V1 程序文件头和设备名仍为 `GPUEMU-V1`。两种选项同时存在时，CMake 优先使用 `GEMU_*`，包括缓存中的值。

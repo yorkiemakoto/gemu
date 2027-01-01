@@ -31,9 +31,31 @@ buffer=0x1000 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf
 OK V3D 7.1 passes=1 groups=1 waves=1 steps=11
 ```
 
+## Run with an explicit backend
+
+Use `gemu backends` to list valid targets. Choose the [file and target together](compute.md#select-a-target). The entry selects code to run. The check selects inputs and a reference calculation.
+
+```sh
+./build-release/gemu run examples/compute/shared.ptx \
+  --backend ptx --entry pair_add --local 128 \
+  --size 33 --check fadd --json
+```
+
+Look for `"cpu_match":true` and `"stores":33`. One group of 128 threads creates four 32-lane warps. Only two execute a store, so `store_packets` is 2. [Inspect the masks](debugging.md#trace-the-last-store) with `--trace`.
+
+| Option | Behavior of `run FILE --backend NAME` |
+| --- | --- |
+| `--entry` | Exact kernel name for V3D, PTX and AMDGPU. Omit for V1. |
+| `--size` · `--local` | Requested invocations and threads per group. For manual launches, pass the kernel's length separately. |
+| `--check` | Generate inputs and verify results and guards. Use `fadd` for FP32 addition and `add` for integer addition. |
+| `--arg` · `--buffer` | [Bind your own inputs](compute.md#checked-and-manual-launches) in place of `--check`. Manual JSON has `"cpu_match":null`. |
+| `--json` · `--trace` | Print a single JSON object on stdout and an instruction trace on stderr. Either flag works independently. |
+| `--dump FILE` | Write checked output without guards, or all manual mappings in order. Choose a new path. |
+| `--model` · `--cost KEY=N` | Enable [serial costs](compute.md#estimate-serial-costs) for PTX and AMDGPU. Each override requires `--model`. |
+
 ## Set the launch shape
 
-For explicit `--backend` launches see [checked and manual launches](compute.md#checked-and-manual-launches). The options below apply to the original V1 and V3D commands.
+The following options apply to `gemu run FILE` without `--backend` and to `gemu v3d run FILE`.
 
 - **V1** accepts decimal `--size` from 1 to 4,194,304. **Image runs** accept 1 to 1,048,576. Both default to 1,003. For either `run` command, `--max-steps` limits all passes together and defaults to 10,000,000.
 - **Checked images** use `--check` to supply inputs, parameters, buffers, geometry and a reference for a [known signature](v3d-p1.md#inputs-and-commands). `--size` counts inputs or rows. Omit `--arg`, `--buffer`, `--extent`, `--shared` and `--reverse`.
@@ -49,7 +71,7 @@ These options apply to `v3d run`, `replay` and `diff` unless noted. Pick a **new
 | --- | --- |
 | `--trace` | [Instructions](debugging.md) on stderr. Replay and diff also show relocations and memory events |
 | `--reverse` | Alternate group and wave order for manual runs, replay and diff. Check [atomic return permutations](v3d-p23.md) separately |
-| `--dump FILE` | Replay and diff only. Concatenated writable buffer bytes, even on an output mismatch |
+| `--dump FILE` | For the V3D commands in this table, replay and diff only. Concatenated writable buffer bytes, even on an output mismatch |
 | `--profile FILE` · `--events FILE` | [Logical counters](v3d-p25.md) in JSONL and memory operations in CSV. `--line-size` requires `--profile` |
 | `--timing FILE` | [Modeled cycles](v3d-p4.md) in JSONL. Add `--timing-set KEY=N` per setting or `--timing-repeat N` to repeat a dispatch |
 | `--timing-sync FILE` | Add [Pi 5 synchronous call estimates](v3d-p41.md) to `--timing`. Requires forward scheduling and P4 defaults except `keep_cache` |

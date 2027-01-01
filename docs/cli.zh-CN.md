@@ -31,9 +31,31 @@ buffer=0x1000 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf
 OK V3D 7.1 passes=1 groups=1 waves=1 steps=11
 ```
 
+## 显式指定后端
+
+用 `gemu backends` 列出可选目标，按[文件与目标的对应关系](compute.zh-CN.md#选择目标)选择后端。入口名决定执行哪段代码，校验模式决定输入数据和参考算法。
+
+```sh
+./build-release/gemu run examples/compute/shared.ptx \
+  --backend ptx --entry pair_add --local 128 \
+  --size 33 --check fadd --json
+```
+
+核对 `"cpu_match":true` 和 `"stores":33`。一个工作组的 128 个线程组成 4 个 32 通道线程束，其中只有两个线程束执行写入，因此 `store_packets` 为 2。可用 `--trace` [检查掩码](debugging.zh-CN.md#跟踪最后一次写入)。
+
+| 选项 | `run FILE --backend NAME` 的行为 |
+| --- | --- |
+| `--entry` | V3D、PTX 和 AMDGPU 需提供准确的入口名。V1 省略。 |
+| `--size` · `--local` | 请求的线程总数和每组线程数。手工派发时需另传内核使用的长度。 |
+| `--check` | 生成输入，核对结果和保护字。FP32 加法用 `fadd`，整数加法用 `add`。 |
+| `--arg` · `--buffer` | [手工绑定输入](compute.zh-CN.md#自动校验与手工派发)时省略 `--check`。此时 JSON 中为 `"cpu_match":null`。 |
+| `--json` · `--trace` | 前者将一个 JSON 对象写到标准输出，后者将指令跟踪写到标准错误。两者可以单独使用。 |
+| `--dump FILE` | 自动校验时保存去掉保护字的输出，手工派发时按顺序保存全部映射。需使用新路径。 |
+| `--model` · `--cost KEY=N` | 在 PTX 和 AMDGPU 上启用[串行成本模型](compute.zh-CN.md#串行成本估算)。指定权重时须启用 `--model`。 |
+
 ## 配置派发形状
 
-显式指定 `--backend` 时请看[自动校验与手工派发](compute.zh-CN.md#自动校验与手工派发)。下列选项适用于原有的 V1 和 V3D 命令。
+下列选项适用于不带 `--backend` 的 `gemu run FILE` 和 `gemu v3d run FILE`。
 
 - **V1** 的 `--size` 接受 1 至 4,194,304 的十进制数。**镜像执行**接受 1 至 1,048,576。两者默认均为 1,003。两种 `run` 命令的 `--max-steps` 都限制所有轮次的总步数，默认为 10,000,000。
 - **带校验的镜像**使用 `--check`，按[已知参数布局](v3d-p1.zh-CN.md#输入与命令)生成输入、参数、缓冲区、派发形状和参考值。`--size` 指定输入个数或行数。此时不能传 `--arg`、`--buffer`、`--extent`、`--shared` 或 `--reverse`。
@@ -49,7 +71,7 @@ OK V3D 7.1 passes=1 groups=1 waves=1 steps=11
 | --- | --- |
 | `--trace` | 标准错误流中的[指令跟踪](debugging.zh-CN.md)。回放与比对还显示重定位和访存事件 |
 | `--reverse` | 手工执行、回放和比对时改变组与波的调度顺序。[原子返回值的排列](v3d-p23.zh-CN.md)需另行检查 |
-| `--dump FILE` | 仅回放和比对可用。按顺序拼接可写缓冲区字节，即使结果不匹配也会写出 |
+| `--dump FILE` | 本表的 V3D 命令中仅回放和比对可用。按顺序拼接可写缓冲区字节，即使结果不匹配也会写出 |
 | `--profile FILE` · `--events FILE` | JSONL [逻辑统计](v3d-p25.zh-CN.md)和 CSV 访存记录。`--line-size` 必须配合 `--profile` |
 | `--timing FILE` | JSONL [模拟周期](v3d-p4.zh-CN.md)。每项参数用一次 `--timing-set KEY=N`，重复派发用 `--timing-repeat N` |
 | `--timing-sync FILE` | 在 `--timing` 结果中追加[树莓派 5 同步调用耗时估算](v3d-p41.zh-CN.md)。仅支持正序调度，除 `keep_cache` 外须使用 P4 默认值 |

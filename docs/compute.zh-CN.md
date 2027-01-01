@@ -2,7 +2,9 @@
 
 [文档索引](README.zh-CN.md) · [English](compute.md) · [命令行](cli.zh-CN.md) · [C++20 头文件](../include/gemu/backend.hpp)
 
-GEMU 在主机 CPU 上执行输入程序。通过同一套接口显式选择 V1 指令、V3D 镜像、NVIDIA PTX 文本或 AMDGPU 可重定位目标文件。新增的 PTX 和 AMDGPU 后端支持**一维计算指令子集**。运行随附程序无需驱动、厂商 SDK 或实体 GPU。
+GEMU 在主机 CPU 上执行输入程序。通过同一套接口显式选择 V1 指令、V3D 镜像、NVIDIA PTX 文本或 AMDGPU 可重定位目标文件。PTX 和 AMDGPU 后端支持**一维计算指令子集**。运行随附程序无需驱动、厂商 SDK 或实体 GPU。
+
+[选择目标](#选择目标) · [绑定输入](#自动校验与手工派发) · [指令覆盖范围](#指令覆盖范围) · [串行成本](#串行成本估算) · [重新构建](#复验)
 
 ## 同一份源码，四个目标
 
@@ -37,14 +39,20 @@ PASS gfx1030 entries=4 dispatches=97 outputs=18622 guards_per_dispatch=21 bitwis
 ```sh
 g=./build-release/gemu
 d=examples/compute
-"$g" run "$d/shared.ptx" --backend ptx --entry pair_add --local 128 --check fadd
-"$g" run "$d/shared-gfx900.elf" --backend gfx900 --entry pair_add --local 128 --check fadd
-"$g" run "$d/shared-gfx1030.elf" --backend gfx1030 --entry pair_add --local 128 --check fadd
-"$g" run examples/v3d/kernels.v3d --backend v3d --entry pair_add --local 128 --check fadd
+"$g" run "$d/shared.ptx" --backend ptx \
+  --entry pair_add --local 128 --check fadd
+"$g" run "$d/shared-gfx900.elf" --backend gfx900 \
+  --entry pair_add --local 128 --check fadd
+"$g" run "$d/shared-gfx1030.elf" --backend gfx1030 \
+  --entry pair_add --local 128 --check fadd
+"$g" run examples/v3d/kernels.v3d --backend v3d \
+  --entry pair_add --local 128 --check fadd
 "$g" run examples/vector_add --backend v1 --check add
 ```
 
-前四条派发各检查 1,003 个 FP32 结果，均得到 `checksum=2171265482752`。V1 使用整数输入。`gemu backends --json` 可查询格式、位宽、是否需要入口和是否支持串行成本模型，其中 V1 的格式描述库接口收到的字节。省略 `--backend` 时，`gemu run FILE` 沿用 V1 文件头指定的校验方式和多轮归约。原始 QPU 指令、多维派发与 V3D 专有功能仍使用 `gemu v3d`。
+前四条派发各检查 1,003 个 FP32 结果，均得到 `checksum=2171265482752`。可以[跟踪下标 1,002 的写入](debugging.zh-CN.md#跟踪最后一次写入)，再[比较不同架构的波边界](architecture.zh-CN.md#最后-64-个线程)。V1 使用整数输入。
+
+`gemu backends --json` 可查询格式、位宽、是否需要入口和是否支持串行成本模型，其中 V1 的格式描述库接口收到的字节。省略 `--backend` 时，`gemu run FILE` 沿用 V1 文件头指定的校验方式和多轮归约。原始 QPU 指令、多维派发与 V3D 专有功能仍使用 `gemu v3d`。
 
 ## 自动校验与手工派发
 
@@ -59,7 +67,7 @@ d=examples/compute
 | `choose` | `choose` | 偶数下标取 A，奇数下标取 B |
 | `accumulate` | `accumulate` | 从零开始执行 `s = s * B[i] + A[i]` 共 `1 + (B[i] & 15)` 次，每步取低 32 位 |
 
-自动校验按顺序绑定只读 A、只读 B、只写 C 和长度 N。V1 省略 N。`--size` 表示输出个数，`dot4` 的两个输入分别包含 4N 个字。每次核对全部 N 个输出，要求恰有 N 次写入，且前 8 个和后 13 个保护字不变。校验成功会输出 `PASS`。用 `--trace` 将发射掩码、PC 和访存写到标准错误。PTX 的 PC 从零开始按指令编号，AMD 的 PC 从入口开始按 32 位字计数。
+对这十个入口，自动校验按顺序绑定只读 A、只读 B、只写 C 和长度 N。V1 适配器省略 N。`--size` 表示输出个数，`dot4` 的两个输入分别包含 4N 个字。每次核对全部 N 个输出，要求恰有 N 次写入，且前 8 个和后 13 个保护字不变。校验成功会输出 `PASS`。用 `--trace` 将发射掩码、PC 和访存写到标准错误。PTX 的 PC 从零开始按指令编号，AMD 的 PC 从入口开始按 32 位字计数。
 
 ```sh
 ./build-release/gemu run examples/compute/gfx1030.elf \
@@ -81,7 +89,7 @@ od -An -tu4 -j24 build-release/words.bin
 
 ## 库接口约定
 
-包含 [`<gemu/backend.hpp>`](../include/gemu/backend.hpp) 并链接 [`gemu::gemu`](api.zh-CN.md)。`backend(name)` 查询能力。`run(dispatch, buffers)` 在同步调用期间借用镜像、参数、32 位字缓冲区及可选控制项。可参考[完整客户端](../examples/compute/crosscheck.cpp)。
+包含 [`<gemu/backend.hpp>`](../include/gemu/backend.hpp) 并链接 [`gemu::gemu`](api.zh-CN.md)。`backend(name)` 查询能力。`run(dispatch, buffers)` 在同步调用期间借用镜像、参数、32 位字缓冲区及可选控制项。可试用[最小 C++20 客户端](api.zh-CN.md#派发已编译的内核)，或查看[完整的对照程序](../examples/compute/crosscheck.cpp)。
 
 - 镜像不能为空，最大 64 MiB，PTX 最大 4 MiB。调用数和步数上限必须大于零。库接口接收 V1 小端指令字节，其余目标均须指定完整入口名。
 - GPU 映射地址必须非零、按字对齐且互不重叠。`Access` 控制读写权限。映射总上限为 256 MiB。指针传 GPU 数值地址，FP32 标量传低 32 位的位模式。每次最多 256 个参数。
@@ -108,6 +116,8 @@ od -An -tu4 -j24 build-release/words.bin
 ```
 
 PTX 和 AMDGPU 可选 `serial-v1`。`model_cycles` 将发射步数、分支数、非空全局读指令数、非空全局写指令数、访存扇区数分别乘以对应代价，再相加。带谓词的分支每发射一次计一次。同一 warp 或 wave 的同一条访存指令命中同一个对齐块时，扇区只计一次。读写字数不含内核参数和网格大小。AMD 标量全局读每波计一次，跟踪中标记为 `scope=scalar`。
+
+下表运行 `kernels.ptx`、`gfx900.elf` 和 `gfx1030.elf` 中的 `pair_add`，**每组 64 个线程**。[快速开始](../README.zh-CN.md#快速开始)运行的是另一份程序 `shared.ptx`，**每组 128 个线程**。前者的 PTX 用 608 步，后者用 704 步，计算出的 1,003 个和相同。比较成本配置时，请固定编译产物、入口和派发形状。
 
 | 默认设置，N = 1,003 | 步数 | 分支 | 读 / 写指令 | 32 字节扇区 | 模型周期 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -155,3 +165,5 @@ PASS gfx1030 sources=4 dispatches=27 outputs=12142 guards_per_dispatch=21 bitwis
 固定 1,024 个元素和一个 128 线程工作组，仅把第一个输入地址偏移 4 字节，向量内核就从四字访存切换为标量访存。PTX 和 gfx1030 的写入指令数从 8 增至 32，gfx900 从 4 增至 16。独立校验还覆盖原地缩放、有无偏置、内积长度为零，以及 17 × 59 的输出矩阵。
 
 Clang 将同一份源代码编成 `sm_87` PTX 和 AMDGPU 目标文件。本次检查不经过 Jetson SASS 模块加载器、KUDA 运行时或真实显卡。以上派发数与 CTest、四目标示例分开统计。
+
+**为什么没有 `gemv`？** [`gemv.cu` 的 GPU 分支](https://github.com/yorkiemakoto/ewokos.projects/blob/128b333046a28672a6a1e30501b762fe83446be0/kuda/libs/kuda/ops/gemv.cu#L54) 用 `__shfl_down_sync` 跨通道归约。随附的 Clang 头文件以及 PTX 和 AMDGPU 解释器尚未支持该操作。[V3D 的 GEMV 校验](validation.zh-CN.md#验证依据)使用独立编译的镜像。

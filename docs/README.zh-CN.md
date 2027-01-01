@@ -2,32 +2,45 @@
 
 [English](README.md) · [快速开始](../README.zh-CN.md#快速开始) · [命令行](cli.zh-CN.md) · [库接口](api.zh-CN.md) · [验证记录](validation.zh-CN.md)
 
-先运行[随附的向量加法内核](../README.zh-CN.md)检查构建。所有命令都从仓库根目录执行。除非指南另行配置，示例均使用 `build-release`。
+先按[快速开始](../README.zh-CN.md#快速开始)运行 PTX，再用[四个目标运行同一内核](compute.zh-CN.md#选择目标)。随附程序只需 CPU。所有命令都从仓库根目录执行，默认使用 `build-release`。
+
+## 选择后端
+
+| 已有输入 | 推荐入口 |
+| --- | --- |
+| NVIDIA PTX 文本 | [使用 `ptx` 派发](cli.zh-CN.md#显式指定后端) · [理解线程束](architecture.zh-CN.md#nvidia-ptx) |
+| AMDHSA 可重定位 ELF | [选择 `gfx900` 或 `gfx1030`](compute.zh-CN.md#选择目标) · [理解波掩码](architecture.zh-CN.md#amd-gcn-与-rdna-2) |
+| Broadcom V3D 7.1 程序 | [运行镜像或原始 QPU 指令](v3d-p1.zh-CN.md#输入与命令) · [镜像布局](v3d.zh-CN.md) |
+| 树莓派 5 捕获记录 | [离线回放](v3d-p2.zh-CN.md#离线回放) · [定位差异](debugging.zh-CN.md#捕获记录) |
+| GPUEMU-V1 程序 | [文件格式与操作码](isa.zh-CN.md) · [理解归约](architecture.zh-CN.md#gpuemu-v1) |
+
+如果手中是 `.cu` 源码，可以[用 Clang 生成 PTX 和 AMDGPU 程序](compute.zh-CN.md#复验)，或[用 kudacc 生成 V3D 镜像](v3d-p1.zh-CN.md#样本与复现)。移植内核前请核对 [PTX 和 AMDGPU](compute.zh-CN.md#指令覆盖范围)与 [V3D](v3d-p1.zh-CN.md#执行范围) 的指令支持范围。
 
 ## 运行与调试内核
 
 | 任务 | 指南 |
 | --- | --- |
-| 对照 V3D、NVIDIA PTX、AMD GCN 和 RDNA 2 | [同一份源码，四个目标](compute.zh-CN.md) · [指令覆盖范围](compute.zh-CN.md#指令覆盖范围) |
-| 运行镜像或原始 QPU 指令 | [输入与参数](v3d-p1.zh-CN.md#输入与命令) · [指令支持范围](v3d-p1.zh-CN.md#执行范围) · [镜像布局](v3d.zh-CN.md) |
-| 编写整数小程序 | [GPUEMU-V1 文件格式与操作码](isa.zh-CN.md) |
-| 理解一次派发 | [执行流程](architecture.zh-CN.md) · [工作组、屏障、原子操作与三维网格](v3d-p23.zh-CN.md) |
-| 定位故障或错误结果 | [通道和 PC 跟踪](debugging.zh-CN.md) · [回放与差异比较](v3d-p2.zh-CN.md#离线回放) |
-| 从应用调用 GEMU | [链接 C11 或 C++20](api.zh-CN.md) · [提交作业与等待栅栏](v3d-p2.zh-CN.md#设备与队列p21) |
+| 对照四种编译产物 | [同一份源码，四个目标](compute.zh-CN.md) · [读懂页首图](architecture.zh-CN.md#最后-64-个线程) |
+| 传入自己的数据 | [手工绑定与导出](compute.zh-CN.md#自动校验与手工派发) · [C++20 客户端](api.zh-CN.md#派发已编译的内核) |
+| 定位错误结果 | [PTX 和 AMDGPU 写入跟踪](debugging.zh-CN.md#跟踪最后一次写入) · [V3D 越界写入](debugging.zh-CN.md#复现一次越界写入) |
+| 使用 V3D 工作组 | [屏障、原子操作与三维网格](v3d-p23.zh-CN.md) · [队列与栅栏](v3d-p2.zh-CN.md#设备与队列p21) |
+| 验证 EwokOS 内核源码 | [将四个 KUDA 内核编译为 PTX 和 AMDGPU 程序](compute.zh-CN.md#验证-ewokos-kuda-源码) |
 
 ## 比较结果与开销
 
-| 问题 | 工具或记录 | 结论范围 |
-| --- | --- | --- |
-| 按给定假设估算 PTX 或 AMDGPU 的成本 | [串行成本模型](compute.zh-CN.md#串行成本估算) | 记录步数、分支和访存指令，按自定义权重估算 |
-| 输出逐字一致吗？ | [树莓派捕获](v3d-p2.zh-CN.md) · [KUDA 批量差分](v3d-p25.zh-CN.md#比对范围) | 核对读回数据与保护字，单独检查原子返回值的合法排列 |
-| 哪些地址被重复访问？ | [`--profile` 与 `--events`](v3d-p25.zh-CN.md#无需-sdk-的统计示例) | 特定调度下的逻辑指令、通道活动与访存复用 |
-| 缓存参数如何影响开销？ | [`--timing`](v3d-p4.zh-CN.md) | 未经校准的模拟周期、流量和停顿 |
-| 树莓派 5 同步调用可能耗时多久？ | [`--timing-sync`](v3d-p41.zh-CN.md) | 基于真机采样的可选估算与留出误差 |
-| 同步调用的时间花在哪里？ | [树莓派 5 阶段实测](v3d-p42.zh-CN.md) | 状态采样区间、返回时间、时钟对照及独立估算 |
-| 板端计时覆盖了什么？ | [树莓派 5 的 Q6_K 样本](v3d-p25.zh-CN.md#数据和限制) · [比较边界](v3d-p4.zh-CN.md#独立核对与历史样本) | 历史 G2D 同步调用，包括进程间通信和等待 |
+| 问题 | 指南与结论范围 |
+| --- | --- |
+| 各目标的结果都正确吗？ | [多架构核对](validation.zh-CN.md#多架构核对)逐字检查输出和前后保护区。 |
+| PTX 或 AMDGPU 的指令组合如何影响成本？ | [串行模型](compute.zh-CN.md#串行成本估算)为发射步数、分支、访存指令和扇区设置权重。 |
+| V3D 回放结果一致吗？ | 对照[树莓派捕获](v3d-p2.zh-CN.md)或 [KUDA 批量记录](v3d-p25.zh-CN.md#比对范围)，单独检查原子返回值的合法排列。 |
+| V3D 重复访问了哪些地址？ | [统计与事件](v3d-p25.zh-CN.md#无需-sdk-的统计示例)展示给定调度顺序下的通道活动与访存复用。 |
+| V3D 缓存参数如何影响开销？ | [时序模型](v3d-p4.zh-CN.md)给出模拟周期、流量与停顿，尚未用硬件周期校准。 |
+| 树莓派 5 的计时覆盖了什么？ | [Q6_K 记录](v3d-p25.zh-CN.md#数据和限制)包含进程间通信和等待。另见[与模拟周期比较的限制](v3d-p4.zh-CN.md#独立核对与历史样本)。 |
+| 树莓派 5 同步调用可能耗时多久？ | [调用耗时估算](v3d-p41.zh-CN.md)给出留出误差。[阶段实测](v3d-p42.zh-CN.md)涵盖状态采样区间、入口时钟和返回时间。 |
 
 ## 选择接入路径
+
+所有后端都可使用 [C++20 派发接口](api.zh-CN.md#派发已编译的内核)。下面的路径仅适用于 V3D。
 
 - **宿主应用**可[准备 KUDA 运行时](v3d-p24.zh-CN.md#可选主机构建)，通过 GEMU 的共享内存传输层运行 `ku*` 客户端。需要指定版本的 SDK 源码。
 - **设备模型**可用 [C11 驱动 MMIO](v3d-p3.zh-CN.md)，由调用方提供内存和中断回调。只需默认构建。
@@ -40,7 +53,13 @@
 
 ## 源码导航
 
-[统一 C++20 接口](../include/gemu/backend.hpp)连接[命令行](../cli/compute.cpp)与[派发层](../src/compute/backend.cpp)。可分别阅读 [PTX 解释器](../src/compute/ptx.cpp)，以及 AMDGPU 的 [ELF 加载器](../src/compute/amd_image.cpp)、[解码器](../src/compute/amd_decode.cpp)和[波执行器](../src/compute/amd.cpp)。[同源对照示例](../examples/compute/crosscheck.cpp)运行一份源码的四种编译产物。
+五个后端共用[统一 C++20 接口](../include/gemu/backend.hpp)。[同源对照示例](../examples/compute/crosscheck.cpp)运行一份源码的四种编译产物。
+
+| 目标 | 程序 | 实现 | 测试 |
+| --- | --- | --- | --- |
+| PTX | [shared.ptx](../examples/compute/shared.ptx) | [解析与线程束执行](../src/compute/ptx.cpp) | [指令测试](../tests/compute.cpp) |
+| GCN 和 RDNA 2 | [gfx900](../examples/compute/shared-gfx900.elf) · [gfx1030](../examples/compute/shared-gfx1030.elf) | [ELF 加载](../src/compute/amd_image.cpp) · [解码](../src/compute/amd_decode.cpp) · [波执行](../src/compute/amd.cpp) | [指令测试](../tests/compute.cpp) |
+| 共用部分 | [生成样例](../examples/compute/generate.py) · [摘要](../examples/compute/SHA256SUMS) | [派发](../src/compute/backend.cpp) · [命令行](../cli/compute.cpp) | [输出和成本校验](../tests/compute.py) · [KUDA](../examples/compute/kuda.py) |
 
 | 层次 | GPUEMU-V1 | V3D 7.1 |
 | --- | --- | --- |

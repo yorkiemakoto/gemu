@@ -1,8 +1,18 @@
 # Validation
 
-[Documentation](README.md) · [简体中文](validation.zh-CN.md) · [V3D support](v3d-p1.md)
+[Documentation](README.md) · [简体中文](validation.zh-CN.md) · [PTX and AMDGPU](compute.md#instruction-coverage) · [V3D support](v3d-p1.md)
 
 Start with the [default build](../README.md#quickstart). For a focused run, choose a [test filter](../AGENTS.md#build-and-select-tests). The results below separate host regression tests, recorded Pi 5 comparisons and guest interrupt delivery.
+
+## Cross-target checks
+
+| Check | Per target | Evidence |
+| --- | --- | --- |
+| [Same source](compute.md#one-source-four-targets) on V3D, PTX, gfx900 and gfx1030 | 97 dispatches, 18,622 outputs | Bitwise FP32 reference checks, 21 guard words per dispatch, load and store counts |
+| [KUDA sources](compute.md#check-ewokos-kuda-sources) on PTX, gfx900 and gfx1030 | 27 dispatches, 12,142 outputs | Compiled `vec_add`, `vec_mul`, `scale_f32` and `gemm` with independent checks |
+| [Pi 5 replay](v3d-p2.md) on V3D | One archived `pair_add` dispatch, 1,024 words | 1,003 outputs and 21 guards match an EwokOS board capture |
+
+The first two rows run on the host CPU. No NVIDIA or AMD device was used. The first is part of CTest as `compute.same_source`. The second needs a separate source checkout and runs outside CTest. The third reuses a recording. None of these checks measures hardware throughput.
 
 ## Host results
 
@@ -17,7 +27,7 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 [CTest](../tests/CMakeLists.txt) includes seven [P3 checks](v3d-p3.md) and seven [timing checks](v3d-p4.md) in the default build. The optional images add 26 and 13 tests respectively. Counts include Python 3.8+ tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
 
-A separate [check of four EwokOS KUDA sources](compute.md#check-ewokos-kuda-sources) passed on PTX, gfx900 and gfx1030. Each target ran 27 dispatches and matched 12,142 outputs bitwise. This check runs Clang output directly and counts separately from KUDA runtime tests.
+The six configurations above passed 972 tests in total. A separate Release configuration without Python passed 126/126. Together these are 1,098 test runs, with many of the same cases repeated across builds.
 
 The [KUDA build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
 
@@ -90,7 +100,7 @@ ctest --test-dir build-extra-san --output-on-failure
 | `v3d.barriers` · `v3d.atomics` · `v3d.workgroups` · [`cli.waves_reference`](../examples/p23/verify.py) | Barrier rounds, missing rendezvous, group isolation, atomic permissions and old values, grid boundaries, alternate scheduling and guards |
 | `ewokos.*` · `legacy.*` | Both images run `vec_add` and `vec_mul` at 1, 4, 17, 128, 4,097 and 16,384 elements. Offset tests use 1,027 values and 0/4-byte offsets. |
 
-[The CLI checks](../cli/v3d.cpp) compare all output words bit for bit except for the five activation modes below. The 55-entry image covers 13 entries including `fence_probe` and `atomic_hist`. The 39-entry image covers two. Parsing an image does not establish correctness for its remaining kernels.
+[The V3D CLI checks](../cli/v3d.cpp) compare all output words bit for bit except for the five activation modes below. The 55-entry image covers 13 entries including `fence_probe` and `atomic_hist`. The 39-entry image covers two. Parsing an image does not establish correctness for its remaining kernels.
 
 - `scale_f32`, `gemv`, `gemm` and `argmax_f32_parts` use checks `scale`, `gemv`, `gemm` and `argmax`. Argmax verifies 1,024 partial value/index pairs. GEMV and GEMM use depth 7 and bias.
 - `silu`, `silu_mul`, `sigmoid_mul`, `gelu` and `gelu_mul` use double precision for the reference, convert it to FP32 and apply an absolute tolerance of `1e-5`. Across the 4,097-element runs the largest observed absolute error was `1.90735e-6`.

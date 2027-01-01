@@ -2,7 +2,9 @@
 
 [Documentation](README.md) · [简体中文](compute.zh-CN.md) · [CLI](cli.md) · [C++20 header](../include/gemu/backend.hpp)
 
-GEMU runs the supplied program on the host CPU. Select a target explicitly. The same launch interface accepts V1 words, a V3D image, NVIDIA PTX text or an AMDGPU relocatable object. The new PTX and AMDGPU paths support a **one-dimensional compute subset**. They need no driver, SDK or physical GPU.
+GEMU runs the supplied program on the host CPU. Select a target explicitly. The same launch interface accepts V1 words, a V3D image, NVIDIA PTX text or an AMDGPU relocatable object. The PTX and AMDGPU paths support a **one-dimensional compute subset**. They need no driver, SDK or physical GPU.
+
+[Select a target](#select-a-target) · [Bind inputs](#checked-and-manual-launches) · [Instruction coverage](#instruction-coverage) · [Serial costs](#estimate-serial-costs) · [Rebuild](#reproduce)
 
 ## One source, four targets
 
@@ -37,14 +39,20 @@ These are host checks of different compilations. The [Pi 5 capture](v3d-p2.md) i
 ```sh
 g=./build-release/gemu
 d=examples/compute
-"$g" run "$d/shared.ptx" --backend ptx --entry pair_add --local 128 --check fadd
-"$g" run "$d/shared-gfx900.elf" --backend gfx900 --entry pair_add --local 128 --check fadd
-"$g" run "$d/shared-gfx1030.elf" --backend gfx1030 --entry pair_add --local 128 --check fadd
-"$g" run examples/v3d/kernels.v3d --backend v3d --entry pair_add --local 128 --check fadd
+"$g" run "$d/shared.ptx" --backend ptx \
+  --entry pair_add --local 128 --check fadd
+"$g" run "$d/shared-gfx900.elf" --backend gfx900 \
+  --entry pair_add --local 128 --check fadd
+"$g" run "$d/shared-gfx1030.elf" --backend gfx1030 \
+  --entry pair_add --local 128 --check fadd
+"$g" run examples/v3d/kernels.v3d --backend v3d \
+  --entry pair_add --local 128 --check fadd
 "$g" run examples/vector_add --backend v1 --check add
 ```
 
-The first four commands produce `checksum=2171265482752` for 1,003 FP32 results. V1 uses integer inputs. `gemu backends --json` exposes formats, widths, entry requirements and availability of the serial cost model. The V1 format there describes the bytes accepted by the library. Without `--backend`, `gemu run FILE` retains the original V1 file check and repeated reductions. Use `gemu v3d` for raw QPU code, multidimensional launches and V3D-specific features.
+The first four commands produce `checksum=2171265482752` for 1,003 FP32 results. For a closer look, [trace output 1,002](debugging.md#trace-the-last-store) and [compare the wave boundaries](architecture.md#the-last-64-threads). V1 uses integer inputs.
+
+`gemu backends --json` exposes formats, widths, entry requirements and availability of the serial cost model. The V1 format there describes the bytes accepted by the library. Without `--backend`, `gemu run FILE` retains the original V1 file check and repeated reductions. Use `gemu v3d` for raw QPU code, multidimensional launches and V3D-specific features.
 
 ## Checked and manual launches
 
@@ -59,7 +67,7 @@ The second set of inputs, [kernels.ptx](../examples/compute/kernels.ptx), [gfx90
 | `choose` | `choose` | A at even indices, B at odd indices |
 | `accumulate` | `accumulate` | Starting at zero, apply `s = s * B[i] + A[i]` modulo 2³² for `1 + (B[i] & 15)` iterations |
 
-A checked launch binds read-only A and B, write-only C and the length N in that order. V1 omits N. `--size` counts outputs. `dot4` consumes 4N words per input. Every checked launch compares all N outputs, requires N stores and checks 8 leading and 13 trailing guard words. A successful check prints `PASS`. Use `--trace` for issue masks, PCs and memory operations on stderr. PTX PCs index instructions from zero. AMD PCs count 32-bit words from the entry.
+For these ten entries, a checked launch binds read-only A and B, write-only C and the length N in that order. The V1 adapter omits N. `--size` counts outputs. `dot4` consumes 4N words per input. Every checked launch compares all N outputs, requires N stores and checks 8 leading and 13 trailing guard words. A successful check prints `PASS`. Use `--trace` for issue masks, PCs and memory operations on stderr. PTX PCs index instructions from zero. AMD PCs count 32-bit words from the entry.
 
 ```sh
 ./build-release/gemu run examples/compute/gfx1030.elf \
@@ -81,7 +89,7 @@ The last five words are `42 42 42 7 7`. `--dump` requires a new path. It saves a
 
 ## Library contract
 
-Include [`<gemu/backend.hpp>`](../include/gemu/backend.hpp) and link [`gemu::gemu`](api.md). `backend(name)` returns capabilities. `run(dispatch, buffers)` borrows the image, scalar values, 32-bit word spans and optional controls until the synchronous call returns. See [the complete client](../examples/compute/crosscheck.cpp).
+Include [`<gemu/backend.hpp>`](../include/gemu/backend.hpp) and link [`gemu::gemu`](api.md). `backend(name)` returns capabilities. `run(dispatch, buffers)` borrows the image, scalar values, 32-bit word spans and optional controls until the synchronous call returns. Try the [minimal C++20 client](api.md#dispatch-a-compiled-kernel) or inspect [the complete cross-check](../examples/compute/crosscheck.cpp).
 
 - Provide a nonempty image up to 64 MiB (4 MiB for PTX), a nonzero invocation count and a nonzero step limit. The library takes V1 words as little-endian bytes. Pass an exact entry name for every other target.
 - Map nonzero, word-aligned, nonoverlapping GPU addresses. `Access` controls reads and writes. The total mapped budget is 256 MiB. Pointers are numeric GPU addresses. FP32 scalars use their low 32 bits. A dispatch accepts up to 256 arguments.
@@ -108,6 +116,8 @@ Include [`<gemu/backend.hpp>`](../include/gemu/backend.hpp) and link [`gemu::gem
 ```
 
 `serial-v1` is opt-in for PTX and AMDGPU. `model_cycles` sums steps × issue, branches × branch, nonempty global load and store packets × their costs, and sectors × sector. A predicated branch counts once per issue. A sector is one distinct aligned block touched by one memory instruction in one warp or wave. Word counts exclude parameter and grid size loads. A scalar AMD global load counts once per wave and its trace shows `scope=scalar`.
+
+This table uses `pair_add` from `kernels.ptx`, `gfx900.elf` and `gfx1030.elf` with **64 threads per group**. The [quickstart](../README.md#quickstart) uses the separate `shared.ptx` program with **128 threads per group**. Its 704 PTX steps and the 608 below both produce the same 1,003 sums. Compare costs using the same compiled file, entry and launch shape.
 
 | Default, N = 1,003 | Steps | Branches | Load / store packets | 32-byte sectors | Modeled cycles |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -155,3 +165,5 @@ PASS gfx1030 sources=4 dispatches=27 outputs=12142 guards_per_dispatch=21 bitwis
 For 1,024 elements and one 128-thread group, shifting only the first input by four bytes switches the vector kernels from four-word to scalar transfers. Store packets rise from 8 to 32 on PTX and gfx1030, and from 4 to 16 on gfx900. The independent checks include in-place scaling, null and non-null bias, zero inner dimension and a 17 × 59 output matrix.
 
 Clang produces `sm_87` PTX and AMDGPU objects from the same source. This exercise leaves the Jetson SASS module loader, the KUDA runtime and physical GPUs outside the test. The optional dispatches are separate from CTest and the four-target example.
+
+**Why is `gemv` missing?** The [GPU branch of `gemv.cu`](https://github.com/yorkiemakoto/ewokos.projects/blob/128b333046a28672a6a1e30501b762fe83446be0/kuda/libs/kuda/ops/gemv.cu#L54) uses `__shfl_down_sync` to reduce across lanes. The bundled Clang header and the PTX and AMDGPU interpreters lack this operation. The [V3D GEMV check](validation.md#evidence) runs a separate compiled image.

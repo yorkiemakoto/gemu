@@ -2,32 +2,45 @@
 
 [简体中文](README.zh-CN.md) · [Quickstart](../README.md#quickstart) · [CLI](cli.md) · [Library API](api.md) · [Validation](validation.md)
 
-Start with the [bundled vector addition](../README.md) to check your build. Run commands from the repository root. Examples use `build-release` unless a guide configures its own directory.
+Start with the [PTX quickstart](../README.md#quickstart), then [run the same kernel on four targets](compute.md#select-a-target). The bundled programs need only a CPU. Commands run from the repository root and use `build-release` by default.
+
+## Choose a backend
+
+| I have | Start here |
+| --- | --- |
+| NVIDIA PTX text | [Launch with `ptx`](cli.md#run-with-an-explicit-backend) · [Follow a warp](architecture.md#nvidia-ptx) |
+| AMDHSA relocatable ELF | [Choose `gfx900` or `gfx1030`](compute.md#select-a-target) · [Understand wave masks](architecture.md#amd-gcn-and-rdna-2) |
+| Broadcom V3D 7.1 code | [Launch an image or raw QPU words](v3d-p1.md#inputs-and-commands) · [Image layout](v3d.md) |
+| A Pi 5 capture | [Replay offline](v3d-p2.md#replay-without-a-board) · [Find a mismatched word](debugging.md#captured-dispatches) |
+| A GPUEMU-V1 program | [File format and opcodes](isa.md) · [Understand a reduction](architecture.md#gpuemu-v1) |
+
+For `.cu` sources, [build PTX and AMDGPU objects with Clang](compute.md#reproduce) or [build a V3D image with kudacc](v3d-p1.md#fixtures-and-reproduction). Check [PTX and AMDGPU coverage](compute.md#instruction-coverage) and [V3D coverage](v3d-p1.md#support-matrix) before porting a kernel.
 
 ## Run and debug a kernel
 
 | I want to… | Guide |
 | --- | --- |
-| Compare V3D, NVIDIA PTX, AMD GCN and RDNA 2 | [One source, four targets](compute.md) · [Instruction coverage](compute.md#instruction-coverage) |
-| Run an image or raw QPU words | [Inputs and arguments](v3d-p1.md#inputs-and-commands) · [Instruction coverage](v3d-p1.md#support-matrix) · [Image layout](v3d.md) |
-| Write a small integer program | [GPUEMU-V1 file format and opcodes](isa.md) |
-| Follow one dispatch | [Execution model](architecture.md) · [Workgroups, barriers, atomics and 3D grids](v3d-p23.md) |
-| Find a fault or a wrong result | [Lane and PC tracing](debugging.md) · [Replay and diff](v3d-p2.md#replay-without-a-board) |
-| Call GEMU from another program | [Link C11 or C++20](api.md) · [Submit jobs and wait for fences](v3d-p2.md#device-and-queue-p21) |
+| Compare four compilations | [One source, four targets](compute.md) · [Read the banner](architecture.md#the-last-64-threads) |
+| Supply my own data | [Manual bindings and dumps](compute.md#checked-and-manual-launches) · [C++20 client](api.md#dispatch-a-compiled-kernel) |
+| Debug a wrong result | [PTX and AMDGPU store traces](debugging.md#trace-the-last-store) · [V3D bounds fault](debugging.md#reproduce-an-out-of-bounds-write) |
+| Use V3D workgroups | [Barriers, atomics and 3D grids](v3d-p23.md) · [Queues and fences](v3d-p2.md#device-and-queue-p21) |
+| Test EwokOS source kernels | [Compile four KUDA kernels for PTX and AMDGPU](compute.md#check-ewokos-kuda-sources) |
 
 ## Compare results and costs
 
-| Question | What to use | What it establishes |
-| --- | --- | --- |
-| Did every word match? | [Pi capture](v3d-p2.md) · [KUDA batch comparison](v3d-p25.md#what-is-compared) | Compare readbacks and guards. Check allowed atomic permutations separately |
-| What does a PTX or AMDGPU run cost under fixed assumptions? | [Serial cost model](compute.md#estimate-serial-costs) | Issued steps, branches and memory packets with configurable weights |
-| Which addresses repeat? | [`--profile` and `--events`](v3d-p25.md#profile-without-the-sdk) | Logical instructions, lane activity and memory reuse under a chosen schedule |
-| How does a cache setting change the result? | [`--timing`](v3d-p4.md) | Uncalibrated model cycles, traffic and stalls |
-| How long might a synchronous Pi 5 call take? | [`--timing-sync`](v3d-p41.md) | An optional estimate from Pi 5 measurements, with held-out errors |
-| Where does that time go? | [Pi 5 phase measurements](v3d-p42.md) | Sampled status intervals, return timing, clock controls and independent estimates |
-| What did the board timer measure? | [Pi 5 Q6_K samples](v3d-p25.md#measurements-and-limits) · [Comparison limits](v3d-p4.md#independent-checks-and-recorded-samples) | Historical synchronous G2D calls including IPC and waiting |
+| Question | Guide and scope |
+| --- | --- |
+| Did every target compute the right result? | [Cross-target checks](validation.md#cross-target-checks) verify each output and the surrounding guard words. |
+| How does a PTX or AMDGPU instruction mix affect cost? | The [serial model](compute.md#estimate-serial-costs) assigns weights to issued steps, branches, memory packets and sectors. |
+| Did V3D replay match? | Compare a [Pi capture](v3d-p2.md) or a [KUDA batch](v3d-p25.md#what-is-compared). Check allowed atomic permutations separately. |
+| Which V3D addresses repeat? | [Profiles and events](v3d-p25.md#profile-without-the-sdk) show lane activity and memory reuse under a chosen schedule. |
+| How do cache settings affect V3D? | [Timing](v3d-p4.md) models cycles, traffic and stalls without hardware calibration. |
+| What can I measure on a Pi 5? | [Q6_K records](v3d-p25.md#measurements-and-limits) include IPC and waiting. See the [limits of comparing with model cycles](v3d-p4.md#independent-checks-and-recorded-samples). |
+| How long might a Pi 5 call take? | [Call estimates](v3d-p41.md) report held-out errors. [Phase measurements](v3d-p42.md) cover sampled status intervals, entry clocks and return timing. |
 
 ## Choose an integration path
+
+Use the [C++20 dispatch API](api.md#dispatch-a-compiled-kernel) for any backend. The paths below are specific to V3D.
 
 - **Host application** — [Stage the KUDA runtime](v3d-p24.md#optional-host-build) to run a `ku*` client through GEMU's shared-memory transport. This needs the pinned SDK sources.
 - **Device model** — [Drive MMIO from C11](v3d-p3.md) with caller-supplied RAM and interrupt callbacks. This needs only the default build.
@@ -40,7 +53,13 @@ Start with the [bundled vector addition](../README.md) to check your build. Run 
 
 ## Source map
 
-The [common C++20 interface](../include/gemu/backend.hpp) connects the [CLI](../cli/compute.cpp) to the [dispatch layer](../src/compute/backend.cpp). Inspect the [PTX interpreter](../src/compute/ptx.cpp) or the AMDGPU [ELF loader](../src/compute/amd_image.cpp), [decoder](../src/compute/amd_decode.cpp) and [wave interpreter](../src/compute/amd.cpp). The [cross-check](../examples/compute/crosscheck.cpp) runs four compilations of one source.
+The [common C++20 interface](../include/gemu/backend.hpp) connects all five backends. The [cross-check](../examples/compute/crosscheck.cpp) runs four compilations of one source.
+
+| Target | Program | Code | Tests |
+| --- | --- | --- | --- |
+| PTX | [shared.ptx](../examples/compute/shared.ptx) | [Parser and warp execution](../src/compute/ptx.cpp) | [ISA tests](../tests/compute.cpp) |
+| GCN and RDNA 2 | [GCN](../examples/compute/shared-gfx900.elf) · [RDNA](../examples/compute/shared-gfx1030.elf) | [ELF loader](../src/compute/amd_image.cpp) · [Decode](../src/compute/amd_decode.cpp) · [Wave execution](../src/compute/amd.cpp) | [ISA tests](../tests/compute.cpp) |
+| Shared | [Build fixtures](../examples/compute/generate.py) · [Digests](../examples/compute/SHA256SUMS) | [Dispatch](../src/compute/backend.cpp) · [CLI](../cli/compute.cpp) | [Output and cost checks](../tests/compute.py) · [KUDA](../examples/compute/kuda.py) |
 
 | Layer | GPUEMU-V1 | V3D 7.1 |
 | --- | --- | --- |

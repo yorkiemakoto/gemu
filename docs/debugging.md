@@ -1,15 +1,49 @@
 # Trace an instruction and diagnose a failure
 
-[Documentation](README.md) · [简体中文](debugging.zh-CN.md) · [Support matrix](v3d-p1.md)
+[Documentation](README.md) · [简体中文](debugging.zh-CN.md) · [PTX and AMDGPU](compute.md#instruction-coverage) · [V3D](v3d-p1.md)
 
-Run from the repository root after the [Release build](../README.md). CLI errors go to stderr and return exit code 1. A `diff` mismatch returns 2. V3D runs and capture replay support `--trace`. For V1, use the pass, group, PC and lane in the diagnostic.
+Run from the repository root after the [Release build](../README.md). CLI errors go to stderr and return exit code 1. A `diff` mismatch returns 2. Use `--trace` with an explicit `--backend`, `v3d run`, `replay` or `diff`. For the original V1 command, use the pass, group, PC and lane in the diagnostic.
 
 | Symptom | First check |
 | --- | --- |
+| A kernel works on one backend only | [Check the file, reference and final lane](#trace-the-last-store) |
 | Exit 1 with a lane and address | [Compare the last active address with the mapping](#reproduce-an-out-of-bounds-write) |
 | Exit 1 with a limit or CPU mismatch | [Check the budget and reference mode](#distinguish-budget-exhaustion-from-a-wrong-result) |
 | Exit 2 from `diff` | [Locate the last GEMU writer](#captured-dispatches), then check the kernel's ordering rules |
 | Guest completed stores but did not wake | [Check IRQ masking, acknowledgement and wait state](../ports/qemu/README.md#combined-run-and-irq-timeouts) |
+
+## Trace the last store
+
+Run the [same kernel](compute.md#select-a-target) on three targets. The summaries go to stdout. Save stderr separately for each run and inspect its last store.
+
+```sh
+g=./build-release/gemu
+d=examples/compute
+"$g" run "$d/shared.ptx" --backend ptx \
+  --entry pair_add --local 128 --check fadd --trace 2>build-release/ptx.trace
+"$g" run "$d/shared-gfx900.elf" --backend gfx900 \
+  --entry pair_add --local 128 --check fadd --trace 2>build-release/gcn.trace
+"$g" run "$d/shared-gfx1030.elf" --backend gfx1030 \
+  --entry pair_add --local 128 --check fadd --trace 2>build-release/rdna.trace
+for target in ptx gcn rdna; do
+  grep ' store address=' "build-release/$target.trace" | tail -1
+done
+```
+
+```text
+group=7 wave=3 pc=20 lane=10 store address=0x118000fa8 value=0xc0400000
+group=7 wave=1 pc=31 lane=42 store address=0x118000fa8 value=0xc0400000
+group=7 wave=3 pc=34 lane=10 store address=0x118000fa8 value=0xc0400000
+```
+
+The last three lines identify output 1,002 at `0x118000000 + 4 × 1002`. All three store `0xc0400000` (FP32 −3). [The wave widths](architecture.md#the-last-64-threads) explain the different lanes. Compare the output index and bits first. PCs are local to each compiled program.
+
+| Diagnostic | What to check |
+| --- | --- |
+| `AMDGPU: ELF target mismatch` | Match `shared-gfx900.elf` to `gfx900` and `shared-gfx1030.elf` to `gfx1030`. Renaming the file leaves its target unchanged. |
+| `reference mismatch index=0` | For FP32 `pair_add` use `--check fadd` with `run --backend`. The same spelling `--check add` selects integers here and FP32 with `v3d run`. |
+| `step limit reached` | Inspect the reported group, wave and PC. The dispatch shares one budget across all waves. |
+| `unsupported opcode` or `unsupported instruction` | Check [instruction coverage](compute.md#instruction-coverage). The loader can reject an instruction on a path the inputs would skip. |
 
 ## Follow a store
 
@@ -76,7 +110,7 @@ grep 'store address=0x40004f94' build-release/writers.log
 python3 examples/p2/verify.py ./build-release/gemu
 ```
 
-The original passes. In the deliberate mismatch, `bo=2 index=997` means word 997 of the third buffer. Its relocated address is `0x40004000 + 4 × 997 = 0x40004f94`. Match that store in the trace with `group=7 wave=6 lane=5 pc=25`. The verifier should finish with `negative_exit=2 replay_unchanged=yes original_unchanged=yes`. The [capture guide](v3d-p2.md#replay-without-a-board) shows the full diagnostic.
+The original passes. In the deliberate mismatch, `bo=2 index=997` means word 997 of the third buffer. Its relocated address is `0x40004000 + 4 × 997 = 0x40004f94`. Match that store in the trace with `group=7 wave=6 lane=5 pc=25`. The [V3D output mask](gemu.svg) shows lanes 0–10 writing indices 992–1,002 in this wave. The verifier should finish with `negative_exit=2 replay_unchanged=yes original_unchanged=yes`. The [capture guide](v3d-p2.md#replay-without-a-board) shows the full diagnostic.
 
 For your own failure, start with the reported BO and index. Inspect the relocated base, reconstructed CFG and expanded uniforms at the top of the log. If GEMU never wrote that word, check the launch extent, guard region and predicate before looking at arithmetic. The trace identifies the emulator writer only.
 

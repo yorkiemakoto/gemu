@@ -1,8 +1,18 @@
 # 验证记录
 
-[文档索引](README.zh-CN.md) · [English](validation.md) · [V3D 支持矩阵](v3d-p1.zh-CN.md)
+[文档索引](README.zh-CN.md) · [English](validation.md) · [PTX 与 AMDGPU](compute.zh-CN.md#指令覆盖范围) · [V3D 支持矩阵](v3d-p1.zh-CN.md)
 
 先完成[默认构建](../README.zh-CN.md#快速开始)。只验证某一模块时可按需[筛选测试](../AGENTS.zh-CN.md#构建与选择测试)。下文分别记录主机回归测试、树莓派 5 历史比较和客体中断投递。
+
+## 多架构核对
+
+| 验证内容 | 每个目标的规模 | 核对依据 |
+| --- | --- | --- |
+| V3D、PTX、gfx900、gfx1030 [同源对照](compute.zh-CN.md#同一份源码四个目标) | 97 次派发，18,622 个输出 | 逐位核对 FP32 参考结果、每次派发的 21 个保护字和读写计数 |
+| PTX、gfx900、gfx1030 [运行 KUDA 源码的编译产物](compute.zh-CN.md#验证-ewokos-kuda-源码) | 27 次派发，12,142 个输出 | 编译 `vec_add`、`vec_mul`、`scale_f32` 和 `gemm`，独立校验输出 |
+| V3D [回放树莓派 5 记录](v3d-p2.zh-CN.md) | 一次 `pair_add` 派发，1,024 个字 | 1,003 个输出与 21 个保护字均匹配 EwokOS 真机记录 |
+
+前两项在主机 CPU 上运行，没有使用 NVIDIA 或 AMD 真机。第一项已计入 CTest 的 `compute.same_source`。第二项需要单独准备源码，在 CTest 之外运行。第三项复用历史记录。三项均未测量硬件吞吐量。
 
 ## 主机结果
 
@@ -17,7 +27,7 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 [CTest](../tests/CMakeLists.txt) 默认构建含七项 [P3 测试](v3d-p3.zh-CN.md)和七项[时序测试](v3d-p4.zh-CN.md)。两版可选镜像分别增加 26 和 13 项。计数含 Python 3.8+ 测试。表中仅统计主机测试。另见 [Pi 5 加法对拍](v3d-p2.zh-CN.md)与[工作组实测、样本摘要及重建](v3d-p23.zh-CN.md)。尚未复验 Linux，步数无法预测 GPU 性能。
 
-另用 Clang 编译[四份原始 EwokOS KUDA 源码](compute.zh-CN.md#验证-ewokos-kuda-源码)。PTX、gfx900 和 gfx1030 分别通过 27 次派发，逐位核对 12,142 个输出。该检查直接运行编译产物，不经过 KUDA 运行时，单独计数。
+上表六套配置共通过 972 项次。另一次无 Python 的 Release 构建通过 126/126。七套构建合计通过 1,098 项次，含相同用例在不同配置下的重复运行。
 
 [KUDA 构建与板测](v3d-p24.zh-CN.md)需要独立导出的 KUDA 源码及新编译的 `waves.v3d`。新增的五项 `kuda.*` 测试涵盖设备选择、禁止回退、原版图应用、错误恢复及逐次派发对拍。下方 CLI 覆盖数单独统计。
 
@@ -90,7 +100,7 @@ ctest --test-dir build-extra-san --output-on-failure
 | `v3d.barriers` · `v3d.atomics` · `v3d.workgroups` · [`cli.waves_reference`](../examples/p23/verify.py) | 分轮会合、缺失屏障、共享窗口隔离、原子权限和旧值、多维边界、两种交错及输出保护区 |
 | `ewokos.*` · `legacy.*` | 两版镜像的 `vec_add` 和 `vec_mul` 都覆盖 1、4、17、128、4097、16384 个元素。偏移测试另用 1027 个值和 0、4 字节偏移。 |
 
-[CLI 校验](../cli/v3d.cpp)除下列五种激活函数外，对所有输出逐字逐位比较。计入 `fence_probe` 和 `atomic_hist`，55 核版共校验 13 个入口，39 核版校验 2 个入口。镜像解析成功不能证明其他入口计算正确。
+[V3D 命令行校验](../cli/v3d.cpp)除下列五种激活函数外，对所有输出逐字逐位比较。计入 `fence_probe` 和 `atomic_hist`，55 核版共校验 13 个入口，39 核版校验 2 个入口。镜像解析成功不能证明其他入口计算正确。
 
 - `scale_f32`、`gemv`、`gemm` 和 `argmax_f32_parts` 分别对应 `scale`、`gemv`、`gemm` 和 `argmax`。argmax 仅比较 1024 个分片的值与索引。GEMV 和 GEMM 的内积长度为 7，均带偏置。
 - `silu`、`silu_mul`、`sigmoid_mul`、`gelu` 和 `gelu_mul` 五种激活函数以 double 计算再转 FP32，绝对误差上限为 `1e-5`。在各 4097 个元素的测试中，实测最大绝对误差为 `1.90735e-6`。
