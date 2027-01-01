@@ -12,6 +12,7 @@ PROGRAMS = (
     "examples/compute/shared-gfx900.elf",
     "examples/compute/shared-gfx1030.elf",
     "examples/v3d/kernels.v3d",
+    "examples/p2/pi.gemutrace",
 )
 
 
@@ -40,11 +41,12 @@ def main():
     run("em++", "-std=c++20", "-Oz", "-flto", "-fexceptions", "-Iinclude", "-Isrc",
         *sorted((ROOT / "cli").glob("*.cpp")), core / "libgemu.a", *files,
         "-sMODULARIZE=1", "-sENVIRONMENT=worker,node", "-sINVOKE_RUN=0",
-        "-sEXPORTED_RUNTIME_METHODS=callMain", "-sALLOW_MEMORY_GROWTH=1",
+        "-sEXPORTED_RUNTIME_METHODS=callMain,FS", "-sALLOW_MEMORY_GROWTH=1",
         "-sDYNAMIC_EXECUTION=0", "-o", build / "gemu.mjs")
     shutil.copytree(SITE / "public", public, ignore=shutil.ignore_patterns(".*"))
     for ext in ("mjs", "wasm"):
         shutil.copyfile(build / f"gemu.{ext}", public / f"gemu.{ext}")
+    run("node", SITE / "render-docs.mjs", public)
     print(f"Publish only {public}")
 
 

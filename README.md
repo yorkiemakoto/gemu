@@ -15,7 +15,7 @@
   <a href="https://yorkiemakoto.github.io/gemu/">Website</a> ·
   <a href="#quickstart">Start</a> ·
   <a href="#compare-targets">Targets</a> ·
-  <a href="docs/README.md">Docs</a> ·
+  <a href="https://yorkiemakoto.github.io/gemu/docs/">Docs</a> ·
   <a href="docs/api.md">API</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
@@ -107,4 +107,4 @@ ctest --test-dir build-release \
 
 Python 3.8+ enables additional tests when present at configure time.
 
-[Validation and known limits](docs/validation.md) · [Contributing](CONTRIBUTING.md) · [AI contributions](AGENTS.md)
+[Documentation index](docs/README.md) · [Validation and known limits](docs/validation.md) · [Contributing](CONTRIBUTING.md) · [AI contributions](AGENTS.md)

@@ -1,6 +1,6 @@
 # GEMU documentation
 
-[简体中文](README.zh-CN.md) · [Quickstart](../README.md#quickstart) · [CLI](cli.md) · [Library API](api.md) · [Validation](validation.md)
+[简体中文](README.zh-CN.md) · [Search the docs online](https://yorkiemakoto.github.io/gemu/docs/) · [Quickstart](../README.md#quickstart) · [CLI](cli.md) · [Library API](api.md) · [Validation](validation.md)
 
 Start with the [PTX quickstart](../README.md#quickstart), then [run the same kernel on four targets](compute.md#select-a-target). The bundled programs need only a CPU. Commands run from the repository root and use `build-release` by default.
 
@@ -21,6 +21,7 @@ For `.cu` sources, [build PTX and AMDGPU objects with Clang](compute.md#reproduc
 | I want to… | Guide |
 | --- | --- |
 | Inspect individual threads in a browser | [Open the playground](https://yorkiemakoto.github.io/gemu/?lang=en#playground) · [Build the WebAssembly demo](../site/README.md) |
+| Follow one thread across targets | [Move the thread selector](https://yorkiemakoto.github.io/gemu/?lang=en#explore) · [Replay a Pi 5 capture](https://yorkiemakoto.github.io/gemu/?lang=en#hardware) |
 | Compare four compilations | [One source, four targets](compute.md) · [Read the banner](architecture.md#the-last-64-threads) |
 | Supply my own data | [Manual bindings and dumps](compute.md#checked-and-manual-launches) · [C++20 client](api.md#dispatch-a-compiled-kernel) |
 | Debug a wrong result | [PTX and AMDGPU store traces](debugging.md#trace-the-last-store) · [V3D bounds fault](debugging.md#reproduce-an-out-of-bounds-write) |

@@ -15,9 +15,23 @@
 
 用触屏、鼠标或方向键选择方格。**查看轨迹**会显示当前波，并高亮所选通道的访存记录。下载文件包含**所有工作组**。在**快速开始**中可以复制当前配置的本机构建和运行命令。在运行命令后追加 `--trace --json`，即可从标准错误读取相同的执行轨迹，从标准输出读取摘要。
 
+## 对比架构与回放记录
+
+在[架构对比](https://yorkiemakoto.github.io/gemu/?lang=zh#explore)中从线程 1,002 拖到 1,003，四种架构都会从写入变为跳过。这里独立运行 1,003 个元素的四份程序，不受实验台配置影响。切换为 `pair_mul` 可以对比乘积。
+
+[逐位回放](https://yorkiemakoto.github.io/gemu/?lang=zh#hardware)在浏览器运行 `gemu diff`，核对[树莓派 5 记录](../examples/p2/pi.gemutrace)。选择**翻转一位**，临时副本中第 997 号预期字的最低位将改变。最后一次写入来自第 6 波、通道 5。选择**还原原件**会重跑原始记录，1,024 个字应全部匹配。
+
+旁边的图表来自另一组 [Q6_K 间隔实验](../docs/v3d-p42.zh-CN.md)。切换额外等待档位，比较同步耗时和返回周期的中位数。同步调用包含 IPC 和等待，无法据此推算纯 GPU 时间。
+
+## 在官网读文档
+
+[中文](https://yorkiemakoto.github.io/gemu/docs/zh/)与[英文](https://yorkiemakoto.github.io/gemu/docs/)文档均为静态 HTML。按 `/`、`Ctrl K` 或 `⌘ K` 可搜索当前语言的文档，用方向键选择章节，按回车打开，按 Esc 关闭。浏览器按需加载索引，搜索词留在当前标签页内。
+
+[文档生成器](render-docs.mjs)直接读取 GitHub 上的双语 Markdown。添加新文档时，在 `sections` 中登记一次，填入固定网址后缀、两种语言的菜单名和源文件路径。两版标题顺序保持一致，切换语言时才能对应到同一章节。构建会核对站内链接、章节锚点、本地资源和双语计时表。
+
 ## 运行原理
 
-[build.py](build.py) 将仓库中的 CLI 与库编译为 WebAssembly，嵌入四份已编译程序。[工作线程](public/worker.mjs) 在本机 CPU 上执行[向量加法或乘法](../examples/v3d/kernels.cu)。页面支持 1 到 1,024 个元素，每组 128 个线程。输入数据留在浏览器中。
+[build.py](build.py) 将仓库中的 CLI 与库编译为 WebAssembly，嵌入四份已编译程序与一份捕获记录。[工作线程](public/worker.mjs) 在本机 CPU 上执行[向量加法或乘法](../examples/v3d/kernels.cu)。页面支持 1 到 1,024 个元素，每组 128 个线程。输入数据留在浏览器中。
 
 [programs.mjs](public/programs.mjs) 读取 CLI 轨迹并核对派发摘要。显示 **CPU 校验通过**需要每个元素读取两次、写入一次，结果与独立 CPU 计算一致，且 21 个保护字保持不变。线程图统计当前组的写入，底部数字统计整次派发。颜色变化仅用于展示分组，不表示执行时间。模拟范围见[指令覆盖范围](../docs/compute.zh-CN.md#指令覆盖范围)。
 
@@ -28,6 +42,7 @@
 ```sh
 CC=clang CXX=clang++ cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build-native --parallel 4
+npm ci --prefix site --ignore-scripts --no-audit --no-fund
 python3 -B site/build.py build-pages
 node site/check.mjs build-pages/public build-native/gemu
 python3 -m http.server 8000 --bind 127.0.0.1 --directory build-pages/public
@@ -39,6 +54,6 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build-pages/public
 
 ## 发布
 
-GitHub Pages 的来源为 **GitHub Actions**。`main` 上的官网、工作流、模拟器源码或内置程序变更后，自动构建并比对，仅发布 `build-pages/public/`。也可以在 `main` 手动运行 **GEMU Pages** 重新部署。生成的可执行文件、SDK 和构建目录均不纳入 Git。
+GitHub Pages 的来源为 **GitHub Actions**。`main` 上的 Markdown、文档插图、官网、工作流、模拟器源码、内置程序或捕获记录变更后，自动构建并比对，仅发布 `build-pages/public/`。也可以在 `main` 手动运行 **GEMU Pages** 重新部署。生成的可执行文件、SDK 和构建目录均不纳入 Git。
 
 [芯片主图](public/assets/gemu-chip.webp) 使用 OpenAI 内置 ImageGen 和[这份提示词](hero-prompt.txt)生成，随后编码为 WebP。[标记](public/assets/mark.svg)和架构图标采用 SVG，字标沿用[仓库横幅](../docs/compute.svg)。Geist 与 Geist Mono 字体随站点分发，附 [SIL 开放字体许可证](public/assets/Geist-OFL.txt)。

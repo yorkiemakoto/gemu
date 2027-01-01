@@ -15,7 +15,7 @@
   <a href="https://yorkiemakoto.github.io/gemu/?lang=zh">官网</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#对照不同架构">架构</a> ·
-  <a href="docs/README.zh-CN.md">文档</a> ·
+  <a href="https://yorkiemakoto.github.io/gemu/docs/zh/">文档</a> ·
   <a href="docs/api.zh-CN.md">API</a> ·
   <a href="CONTRIBUTING.zh-CN.md">贡献</a>
 </p>
@@ -107,4 +107,4 @@ ctest --test-dir build-release \
 
 配置构建时若检测到 Python 3.8+，会自动启用更多测试。
 
-[验证与已知限制](docs/validation.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [AI 贡献指南](AGENTS.zh-CN.md)
+[文档索引](docs/README.zh-CN.md) · [验证与已知限制](docs/validation.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [AI 贡献指南](AGENTS.zh-CN.md)

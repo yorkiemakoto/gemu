@@ -1,0 +1,11 @@
+{
+  "name": "gemu-site",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "github-slugger": "2.0.0",
+    "highlight.js": "11.13.0",
+    "linkedom": "0.18.15",
+    "marked": "17.0.6"
+  }
+}

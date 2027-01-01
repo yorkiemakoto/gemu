@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/pages.yml'
       - 'site/**'
+      - '**/*.md'
+      - 'docs/**/*.svg'
+      - 'examples/p2/pi.gemutrace'
       - 'CMakeLists.txt'
       - 'cli/**'
       - 'include/**'
@@ -47,6 +50,8 @@ jobs:
           fi
           cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
           cmake --build build-native --parallel 4
+      - name: Install documentation tools
+        run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
       - name: Build static site and WebAssembly
         run: |
           .emsdk/emsdk install 7.0.5

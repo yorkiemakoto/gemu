@@ -1,6 +1,6 @@
 # GEMU 文档索引
 
-[English](README.md) · [快速开始](../README.zh-CN.md#快速开始) · [命令行](cli.zh-CN.md) · [库接口](api.zh-CN.md) · [验证记录](validation.zh-CN.md)
+[English](README.md) · [在线搜索文档](https://yorkiemakoto.github.io/gemu/docs/zh/) · [快速开始](../README.zh-CN.md#快速开始) · [命令行](cli.zh-CN.md) · [库接口](api.zh-CN.md) · [验证记录](validation.zh-CN.md)
 
 先按[快速开始](../README.zh-CN.md#快速开始)运行 PTX，再用[四个目标运行同一内核](compute.zh-CN.md#选择目标)。随附程序只需 CPU。所有命令都从仓库根目录执行，默认使用 `build-release`。
 
@@ -21,6 +21,7 @@
 | 任务 | 指南 |
 | --- | --- |
 | 在浏览器中查看单个线程 | [打开内核实验台](https://yorkiemakoto.github.io/gemu/?lang=zh#playground) · [构建 WebAssembly 演示](../site/README.zh-CN.md) |
+| 跨架构跟踪同一线程 | [拖动线程选择器](https://yorkiemakoto.github.io/gemu/?lang=zh#explore) · [回放树莓派 5 记录](https://yorkiemakoto.github.io/gemu/?lang=zh#hardware) |
 | 对照四种编译产物 | [同一份源码，四个目标](compute.zh-CN.md) · [读懂页首图](architecture.zh-CN.md#最后-64-个线程) |
 | 传入自己的数据 | [手工绑定与导出](compute.zh-CN.md#自动校验与手工派发) · [C++20 客户端](api.zh-CN.md#派发已编译的内核) |
 | 定位错误结果 | [PTX 和 AMDGPU 写入跟踪](debugging.zh-CN.md#跟踪最后一次写入) · [V3D 越界写入](debugging.zh-CN.md#复现一次越界写入) |

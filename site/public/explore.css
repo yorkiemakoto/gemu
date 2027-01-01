@@ -1,0 +1,172 @@
+/* Compare the final 64 hardware threads using the playground's four colors. */
+.feature, .library {margin-top: clamp(74px, 8.2vw, 124px)}
+.feature-head, .feature-head a, .compare-bar, .target-name, .scrub, .panel-head,
+.panel-actions, .panel-actions a, .panel-actions button, .buffer-key, .buffer-key > span,
+.readout, .diff-values, #telemetry {display: flex; align-items: center}
+.feature-head {justify-content: space-between; gap: 18px; margin-bottom: 28px}
+.feature-head .eyebrow {margin-bottom: 14px}
+.feature-head h2 {font-size: clamp(30px, 3vw, 46px); letter-spacing: -.045em; text-wrap: balance}
+.feature-head h2:lang(zh) {letter-spacing: -.025em}
+.feature-head a, .panel-actions a {color: var(--mint); gap: 8px; font-size: 14px; font-weight: 540; flex: none}
+.feature-head a {align-self: flex-end; padding-block: 7px}
+.feature-head .icon, .panel-actions .icon {width: 16px; height: 16px; transition: transform .18s}
+.feature-head a:hover .icon, .panel-actions a:hover .icon {transform: translateX(3px)}
+.comparison, .panel {
+  border: 1px solid var(--stroke); border-radius: var(--radius); overflow: hidden;
+  background: linear-gradient(120deg, #0f1721, #090f17 80%);
+}
+.comparison {--space: clamp(20px, 2.5vw, 40px)}
+.compare-bar {background: #111924; border-bottom: 1px solid var(--stroke); gap: 21px; padding: 17px var(--space); font-size: 14px; color: var(--body)}
+.segmented {display: flex; background: #080f17; border: 1px solid #24313f; border-radius: 10px; padding: 3px; font: 13px var(--mono)}
+.segmented button {border-radius: 7px; padding: 8px 15px}
+.segmented button:hover {color: var(--fg)}
+.segmented [aria-pressed=true] {background: #203333; color: var(--mint)}
+#compare-result {color: var(--mint); font: 14px var(--mono); margin-left: auto}
+.track-editor {padding: 28px var(--space) 34px}
+.track, .cursor-row {display: grid; align-items: center; grid-template-columns: 166px 1fr 148px; gap: clamp(18px, 3vw, 45px)}
+.cursor-row {margin-bottom: 21px; padding-bottom: 20px; border-bottom: 1px solid var(--stroke)}
+.cursor-row label {font-size: 15px; color: var(--body)}
+#thread {color: var(--fg); font: 540 17px var(--mono); margin-left: 6px}
+.scrub {gap: 13px; color: var(--muted); font: 12px var(--mono)}
+#cursor {
+  width: 100%; min-width: 0; height: 30px; margin: 0; appearance: none;
+  background: linear-gradient(90deg, var(--mint) var(--pct), #2a3748 var(--pct)) center / 100% 4px no-repeat;
+}
+#cursor::-webkit-slider-thumb {appearance: none; background: var(--mint); width: 15px; height: 15px; border: 2px solid #efffff; border-radius: 50%}
+#cursor::-moz-range-thumb {background: var(--mint); width: 11px; height: 11px; border: 2px solid #efffff; border-radius: 50%}
+#focus-store {font-size: 13px; color: var(--mint); justify-self: end; padding-block: 4px}
+#focus-store:hover {color: white}
+.track + .track {margin-top: 22px}
+.track {--tone: var(--mint)}
+.track.gfx900 {--tone: #b698ff}
+.track.gfx1030 {--tone: #66bdff}
+.track.v3d {--tone: #ffb371}
+.target-name {font-size: 15px; color: var(--fg); font-weight: 540; letter-spacing: -.01em; gap: 8px; justify-content: space-between}
+.target-name small {font: 12px var(--mono); color: var(--tone)}
+.location {font: 13px var(--mono); text-align: right; color: var(--body)}
+.rail, .rail > div {display: flex; gap: 1.5%}
+.rail > div {flex: 1; min-width: 0; gap: clamp(1px, .14vw, 3px); position: relative}
+.rail > div::after {content: ''; position: absolute; bottom: -6px; height: 3px; width: 100%; border: solid var(--tone); border-width: 0 1px 1px; opacity: .44; box-sizing: border-box}
+.rail i {flex: 1; height: 22px; border-radius: 1.5px; background: #243041; cursor: pointer}
+.rail .written {background: color-mix(in srgb, var(--tone), #101821 30%)}
+.rail > div:has(.chosen) .written {background: var(--tone)}
+.rail i:is(.chosen,:hover) {
+  background: white; border: 1px solid #ffffff; transform: scaleY(1.45);
+  box-shadow: 0 0 12px var(--tone); position: relative; z-index: 1;
+}
+.rail i.chosen::before {content: ''; position: absolute; inset: -4px 0 auto; margin: auto; width: 0; height: 0;
+  border: 3px solid transparent; border-top: 3px solid white; transform: translate(-1px,-3px)}
+
+/* Real replay on the left, medians from the separate timing study on the right. */
+.instruments {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px}
+.panel {padding: clamp(23px, 2.25vw, 36px); display: flex; flex-direction: column}
+.panel-head, .panel-actions {justify-content: space-between; gap: 10px}
+.panel-head h3 {font-size: clamp(20px, 1.7vw, 25px); line-height: 1.25; font-weight: 580; letter-spacing: -.03em}
+.panel-head code {font-size: 12px; padding: 5px 9px; color: #cedbec; background: #17202b; border: 1px solid #2c3846; border-radius: 6px; white-space: nowrap}
+.panel p {font-size: 15px; max-width: 33em; margin: 15px 0 25px; line-height: 1.64}
+.readout {gap: 12px; color: var(--body); font-size: 14px; align-items: baseline}
+#diff-count, #telemetry b {font-size: clamp(24px, 2.15vw, 35px); font-weight: 560; letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--mint)}
+#buffer {display: block; width: 100%; margin: 13px auto; fill: #233141}
+#grid-words rect {fill: white}
+#buffer.verified {fill: #43cea9}
+#buffer.verified .guard {fill: #a48deb}
+.changed #buffer .flipped {fill: #ff6d79; stroke: #fff; stroke-width: 1.7px; filter: drop-shadow(0 0 5px red); transform-origin: center; transform-box: fill-box; transform: scale(1.65)}
+.buffer-key, .diff-values, #telemetry, .panel-actions {font-size: 13px; color: var(--body)}
+.buffer-key {gap: 20px}
+.buffer-key > span {gap: 8px}
+.buffer-key i, #telemetry > div::before {content: ''; display: inline-block; width: 9px; height: 9px; background: #43cea9; border-radius: 2px}
+.buffer-key span + span i, #telemetry > div + div::before {background: #b698ff}
+.diff-values {margin-top: 20px}
+.diff-values > div, #telemetry > div {width: 50%}
+.diff-values code {margin-top: 3px; display: block; color: var(--fg); font-size: 15px}
+#diff-detail {margin: 12px 0 22px; font: 12px/1.5 var(--mono); color: var(--body)}
+.changed #diff-count, .changed #diff-detail, .changed #expected {color: #ff929e}
+.panel-actions {margin-top: auto; border-top: 1px solid var(--stroke); padding-top: 18px; min-height: 56px}
+.panel-actions button {border: 1px solid #344356; background: #131e2b; padding: 8px 12px; border-radius: 8px; color: var(--fg); gap: 9px; font-size: 14px}
+.panel-actions button:hover {border-color: #5ac6a7; background: #172831}
+#telemetry > div::before {margin-right: 8px; border-radius: 50%}
+#telemetry b {display: block; margin-top: 3px}
+#telemetry > div + div b {color: #b698ff}
+#telemetry small {font-size: .55em; letter-spacing: 0}
+.plot {
+  position: relative; flex: 1; min-height: 168px;
+  margin: 25px 0 37px 39px;
+  background: repeating-linear-gradient(0deg, #23303d 0px 1px, transparent 1px 25%) center / 100% 92% no-repeat;
+}
+.plot::before {content: ''; position: absolute; inset: 4% 0 auto; height: 1px; background: #23303d}
+#plot {width: 100%; height: 100%; overflow: visible; position: absolute}
+#plot .call {color: var(--mint)}
+#plot .period {color: #b698ff}
+#plot polyline {fill: none; stroke: currentColor; stroke-width: 2.3px; vector-effect: non-scaling-stroke}
+#plot circle {fill: currentColor; stroke: #0a111a; stroke-width: 1.45px}
+.plot-axis, #points, .plot-caption {font: 12px var(--mono); color: var(--muted)}
+.plot-axis {position: absolute; height: 100%; left: -39px; display: flex; flex-direction: column; justify-content: space-between}
+#points {position: absolute; inset: 0 0 -30px; display: flex}
+#points button {position: absolute; bottom: 0; top: 0; transform: translateX(-50%); min-width: 8%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-radius: 6px}
+#points button::before {content: ''; position: absolute; inset: 0 0 31px; border-radius: 6px}
+#points span {display: block; border: 1px solid transparent; border-radius: 7px; padding: 5px 6px}
+#points button:is(:hover,[aria-pressed=true])::before {background: #b3e4ff0c}
+#points button[aria-pressed=true] span {background: #1c2b3b; color: white; border-color: #34475c}
+.plot-caption {margin: 0 0 25px; color: var(--body); text-align: center}
+.library .feature-head h2 {font-size: clamp(25px, 2.1vw, 32px)}
+.library .guides {margin-top: 0}
+@media (max-width: 1080px) {
+  nav {gap: 21px; margin-left: 0}
+  .track, .cursor-row {grid-template-columns: 155px 1fr 138px; gap: 20px}
+  .panel p {font-size: 14px}
+  .instruments {gap: 14px}
+  #points span {padding-inline: 3px}
+  .panel-actions, .panel-actions button, .panel-actions a {font-size: 13px}
+}
+@media (max-width: 880px) {
+  .instruments {grid-template-columns: 1fr}
+  .track, .cursor-row {grid-template-columns: 1fr auto; gap: 12px}
+  .rail, .scrub {grid-row: 2; grid-column: 1 / -1}
+  .cursor-row {gap: 6px}
+  .track + .track {margin-top: 26px}
+  .target-name {justify-content: flex-start}
+  .panel {padding: 28px}
+  .panel p {max-width: none}
+  .plot {min-height: 205px}
+  .buffer-key, .diff-values, #telemetry {font-size: 14px}
+  #buffer {max-height: 160px}
+}
+@media (max-width: 720px) {
+  .feature-head {flex-wrap: wrap; gap: 4px; margin-bottom: 15px}
+  .feature-head h2 {font-size: 29px}
+  .compare-bar {flex-wrap: wrap; gap: 11px 18px}
+  .compare-bar > span {font-size: 12px; order: 3}
+  .track-editor {padding-top: 18px}
+  .panel {padding: 20px}
+  .plot {min-height: 154px}
+}
+@media (max-width: 535px) {
+  .comparison {--space: 16px}
+  .compare-bar {display: grid; grid-template-columns: 1fr; gap: 9px}
+  .segmented button {font-size: 13px; flex: 1; padding-inline: 0}
+  #compare-result {font-size: 14px; margin: 0}
+  .compare-bar > span {order: 0}
+  .feature-head h2 {font-size: clamp(24px, 7.1vw, 32px); line-height: 1.18}
+  .track-editor {padding-bottom: 27px}
+  .target-name {font-size: 14px}
+  .location, .target-name small, .buffer-key, #telemetry, .diff-values {font-size: 12px}
+  .panel-head code {font-size: 11px; padding: 5px 6px}
+  .panel-head, .panel-actions {flex-wrap: wrap}
+  .diff-values code {font-size: 13px}
+  #diff-detail {font-size: 11px}
+  .plot {margin-left: 29px}
+  .plot-axis, #points {font-size: 10px}
+  .plot-axis {left: -29px}
+  #points span {padding: 4px 1px}
+  .library .guides {margin-bottom: 50px}
+  .readout {gap: 8px; font-size: 12px}
+  .rail i {border-radius: .5px}
+}
+@media (max-width: 370px) {
+  .panel {padding: 15px}
+  #points {font-size: 9px}
+  .track {gap: 9px}
+  .location {font-size: 11px}
+  .panel-head h3 {font-size: 18px}
+  .panel-head code {font-size: 10px}
+}

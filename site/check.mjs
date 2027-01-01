@@ -43,3 +43,23 @@ for (const size of [0, 1.5, 1025]) {
   assert.throws(() => argumentsFor({backend: 'ptx', entry: 'pair_add', size}));
 }
 console.log(`PASS: ${tests} WebAssembly dispatches${native ? ', native JSON and traces match' : ''}`);
+
+for (const flip of [false, true, false]) {
+  const res = run({mode: 'replay', flip});
+  assert.equal(res.actual, '0x41560000');
+  assert.equal(res.expected, flip ? '0x41560001' : res.actual);
+  if (native) {
+    const {stdout, stderr, status} = spawnSync('python3', ['-B', 'examples/p2/verify.py', native], {encoding:'utf8'});
+    assert.equal(status, 0, stderr);
+    assert.ok(stdout.includes(res.lines), 'Pi replay differs from native');
+  }
+}
+for (const entry of ['pair_add', 'pair_mul']) {
+  const result = run({mode: 'compare', entry});
+  assert.equal(result.length, 4);
+  for (const row of result) {
+    assert.equal(row.stores.length, 43);
+    assert.deepEqual(row.stores.map(s => s.value), result[0].stores.map(s => s.value));
+  }
+}
+console.log('PASS: Pi 5 replay, single-bit mismatch, unchanged original and four-target comparison');

@@ -1,3 +1,4 @@
+import {explorer} from './explore.mjs';
 import {argumentsFor, targets} from './programs.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -15,14 +16,15 @@ const format = n => n.toLocaleString('en-US');
 const waveName = () => job.backend === 'ptx' ? t('Warp', '线程束') : t('Wave', '波');
 const texts = all('[data-zh]').map(el => [el, el.textContent]);
 const labels = all('[data-label]').map(el => [el, el.getAttribute('aria-label')]);
-const repo = 'https://github.com/yorkiemakoto/gemu/blob/main/';
+const explore = explorer(t, job => worker.postMessage({job, id: job.mode}));
 
 function localize() {
   document.documentElement.lang = t('en', 'zh-CN');
   document.title = t('GEMU — Run GPU kernels on your CPU', 'GEMU — 用 CPU 运行 GPU 内核');
   for (const [el, english] of texts) el.textContent = t(english, el.dataset.zh);
   for (const [el, english] of labels) el.setAttribute('aria-label', t(english, el.dataset.label));
-  for (const el of all('[data-doc]')) el.href = repo + el.dataset.doc + t('.md', '.zh-CN.md');
+  for (const el of all('[data-doc]')) el.href = t('docs/', 'docs/zh/') + el.dataset.doc;
+  explore.render();
   $('#language').setAttribute('aria-label', t('切换至简体中文', 'EN · Switch to English'));
   $('#language span').textContent = t('中文', 'EN');
   render();
@@ -77,12 +79,15 @@ function startWorker() {
       if (data.ready) {
         workerReady = true;
         launch();
+      } else if (typeof data.id === 'string') {
+        explore.receive(data);
       } else if (data.id === undefined || data.id === generation) {
         if (data.error) return failed(data.error);
         result = data.result;
         group = result.stats.groups - 1;
         selected = job.size - 1;
         render(true);
+        explore.ready();
       }
     };
     worker.onerror = e => failed(e.message);
@@ -94,6 +99,7 @@ function startWorker() {
 function failed(message) {
   worker?.terminate();
   worker = undefined;
+  explore.failed();
   workerReady = false;
   result = null;
   failure = message || 'WebAssembly';

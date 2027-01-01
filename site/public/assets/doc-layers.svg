@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 254 96" fill="none">
+  <defs>
+    <linearGradient id="wire"><stop stop-color="#339fbc" stop-opacity="0"/><stop offset=".8" stop-color="#489d96"/></linearGradient>
+    <linearGradient id="page" x2=".8" y2="1"><stop stop-color="#196267"/><stop offset="1" stop-color="#0e262f"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#33fac4" stop-opacity=".24"/><stop offset="1" stop-color="#24e0ef" stop-opacity="0"/></radialGradient>
+    <g id="layer" stroke-linejoin="round">
+      <path d="M-55 0v4l66 33 47-24V9" fill="#0f2c37" stroke="#367f83"/>
+      <path d="m-55 0 47-24L58 9 11 33Z" fill="url(#page)" stroke="#57d8bf"/>
+    </g>
+  </defs>
+  <ellipse cx="175" cy="51" rx="79" ry="45" fill="url(#light)"/>
+  <g stroke="url(#wire)">
+    <path d="M0 65h72l26-13h45M44 34h49l18 9h34M21 79h67l32-16h55M41 15h60l49 25M3 53h52l11-6h27"/>
+  </g>
+  <g fill="#59e3c5"><circle cx="92" cy="47" r="2"/><circle cx="95" cy="72.5" r="2"/><circle cx="112" cy="43" r="2"/></g>
+  <g transform="translate(177 26)">
+    <use href="#layer" y="25" opacity=".54"/>
+    <use href="#layer" y="13" opacity=".85"/>
+    <use href="#layer"/>
+    <g stroke="#99ffe2" stroke-width="2" stroke-linecap="round">
+      <path d="m-30 1 23-12M-20 6l12-6M-10 11 18-3M0 16 21 5M10 21l13-7"/>
+    </g>
+  </g>
+</svg>

@@ -18,6 +18,7 @@
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" as="font" href="assets/geist.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="explore.css">
   <script type="module" src="app.mjs"></script>
 </head>
 <body id="overview">
@@ -41,6 +42,10 @@
     <symbol id="trace" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
     <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="brackets" viewBox="0 0 24 24"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="menu-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1zM12 6v14"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
   </svg>
   <a class="skip" href="#playground" data-zh="跳到演示">Skip to playground</a>
@@ -53,10 +58,9 @@
       <nav id="nav">
         <a href="#overview" data-zh="概览" aria-current="location">Overview</a>
         <a href="#playground" data-zh="在线演示">Playground</a>
+        <a href="#explore" data-zh="架构与实测">Explore</a>
         <a href="#quickstart" data-zh="快速开始">Quickstart</a>
-        <a href="https://github.com/yorkiemakoto/gemu/tree/main/docs" data-doc="docs/README">
-          <span data-zh="文档">Docs</span> <svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
-        </a>
+        <a href="docs/" data-doc="" data-zh="文档">Docs</a>
       </nav>
       <div class="tools">
         <button id="language" aria-label="切换至简体中文"><svg class="icon globe" aria-hidden="true"><use href="#globe"/></svg><span>中文</span></button>
@@ -78,7 +82,7 @@
           <p data-zh="逐条跟踪指令，查看每个通道的写入，对比 NVIDIA、AMD 和 Broadcom 的计算结果。">Trace instructions, inspect lanes, and verify results across NVIDIA, AMD, and Broadcom.</p>
           <div class="actions">
             <a class="button primary" href="#playground"><svg class="icon play" aria-hidden="true"><use href="#play"/></svg><span data-zh="在线运行">Try in browser</span></a>
-            <a class="button" href="#quickstart"><svg class="icon terminal" aria-hidden="true"><use href="#terminal"/></svg><span data-zh="快速开始">Quickstart</span></a>
+            <a class="button" href="docs/" data-doc=""><svg class="icon" aria-hidden="true"><use href="#book"/></svg><span data-zh="阅读文档">Read docs</span></a>
           </div>
         </div>
         <div class="chip" aria-hidden="true">
@@ -206,6 +210,94 @@
         <div role="alert" id="error" hidden></div>
       </div>
     </section>
+    <section id="explore" class="wrap feature" aria-labelledby="compare-title">
+      <div class="feature-head">
+        <div>
+          <div class="eyebrow"><i></i><span data-zh="架构对比">Architecture explorer</span></div>
+          <h2 id="compare-title" data-zh="同一线程，四种执行方式">One thread, four architectures</h2>
+        </div>
+        <a data-doc="architecture/" href="docs/architecture/"><span data-zh="了解执行模型">Execution model</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="comparison">
+        <div class="compare-bar">
+          <div class="segmented" role="group" aria-label="Comparison kernel" data-label="对比内核">
+            <button data-entry="pair_add" aria-pressed="true">pair_add</button>
+            <button data-entry="pair_mul" aria-pressed="false">pair_mul</button>
+          </div>
+          <span data-zh="1,003 个元素 · 最后 64 个线程">1,003 elements · Last 64 threads</span>
+          <div id="compare-result" role="status">—</div>
+        </div>
+        <div class="track-editor">
+          <div class="cursor-row">
+            <label for="cursor"><span data-zh="线程">Thread</span> <b id="thread">1002</b></label>
+            <div class="scrub"><span>960</span><input id="cursor" type="range" min="960" max="1023" value="1002"><span>1023</span></div>
+            <button id="focus-store" data-zh="最后一次写入" title="1002">Last writer</button>
+          </div>
+          <div id="tracks"></div>
+        </div>
+      </div>
+    </section>
+    <section class="wrap feature" id="hardware" aria-labelledby="hardware-title">
+      <div class="feature-head">
+        <div>
+          <div class="eyebrow"><i></i><span data-zh="树莓派 5 · EwokOS">Raspberry Pi 5 · EwokOS</span></div>
+          <h2 id="hardware-title" data-zh="从真机记录看结果和耗时">Pi 5 replay and timing</h2>
+        </div>
+        <a data-doc="validation/" href="docs/validation/"><span data-zh="查看验证记录">Validation reports</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="instruments">
+        <div class="panel" id="replay">
+          <div class="panel-head">
+            <h3 data-zh="逐位回放">Bitwise replay</h3><code>pair_add</code>
+          </div>
+          <p data-zh="在浏览器重放派发，对照原始记录或改动一位的副本。">Replay the dispatch against the original capture or a copy with one bit flipped.</p>
+          <div class="readout"><span id="diff-count" role="status">—</span><span data-zh="字匹配">words matched</span></div>
+          <svg id="buffer" viewBox="0 0 640 160" aria-hidden="true">
+            <defs>
+              <pattern id="grid-words" width="10" height="10" patternUnits="userSpaceOnUse">
+                <rect width="7.6" height="7.6" rx="1.5"/>
+              </pattern>
+              <mask id="word-mask"><rect width="640" height="160" fill="url(#grid-words)"/></mask>
+            </defs>
+            <g mask="url(#word-mask)">
+              <path d="M0 0H640V150H430V160H0Z"/>
+              <rect class="guard" x="430" y="150" width="210" height="10"/>
+            </g>
+            <rect class="flipped" x="370" y="150" width="7.6" height="7.6" rx="1.5"/>
+          </svg>
+          <div class="buffer-key">
+            <span><i></i><span data-zh="1,003 个输出">1,003 outputs</span></span>
+            <span><i></i><span data-zh="21 个保护字">21 guards</span></span>
+          </div>
+          <div class="diff-values">
+            <div><span data-zh="预期 [997]">Expected [997]</span><code id="expected">—</code></div>
+            <div><span data-zh="模拟结果 [997]">GEMU [997]</span><code id="actual">—</code></div>
+          </div>
+          <div id="diff-detail" aria-live="polite">pi.gemutrace</div>
+          <div class="panel-actions">
+            <button id="flip" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg><span data-zh="翻转一位">Flip one bit</span></button>
+            <a data-doc="v3d-p2/" href="docs/v3d-p2/"><span data-zh="回放指南">Replay guide</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+        </div>
+        <div class="panel" id="timing">
+          <div class="panel-head">
+            <h3 data-zh="调用节拍">Call timing</h3><code>Q6_K · 17×512</code>
+          </div>
+          <p data-zh="切换额外等待，看同步耗时和返回周期如何变化。每档取开启探针后 63 次实测的中位数。">Vary the wait between calls. Each point is the median of 63 measurements with the probe enabled.</p>
+          <div id="telemetry" aria-live="polite"></div>
+          <div class="plot">
+            <svg id="plot" viewBox="0 0 420 148" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="plot-axis" aria-hidden="true"><span>2 ms</span><span>1 ms</span><span>0</span></div>
+            <div id="points" role="group" aria-label="Extra wait in microseconds" data-label="额外等待，单位微秒"></div>
+          </div>
+          <div class="plot-caption" data-zh="额外等待 (µs)">Added wait (µs)</div>
+          <div class="panel-actions">
+            <span data-zh="含 IPC 与等待">Includes IPC and waiting</span>
+            <a data-doc="v3d-p42/" href="docs/v3d-p42/"><span data-zh="数据与方法">Data &amp; method</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
     <section id="quickstart" class="wrap" aria-labelledby="start-head">
       <div class="local">
         <div class="eyebrow"><i></i><span data-zh="快速开始">Quickstart</span></div>
@@ -228,18 +320,24 @@ cmake --build build</span>
   --local 128 --size 1003 --check fadd</code></pre>
       </div>
     </section>
-    <section class="wrap guides" aria-label="Guides" data-label="指南">
-      <a data-doc="docs/compute" href="https://github.com/yorkiemakoto/gemu/blob/main/docs/compute.md">
+    <section class="wrap library" aria-labelledby="library-title">
+      <div class="feature-head">
+        <h2 id="library-title" data-zh="深入了解 GEMU">Explore the documentation</h2>
+        <a href="docs/" data-doc=""><span data-zh="全部文档">All docs</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="guides">
+      <a data-doc="compute/" href="docs/compute/">
         <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9ZM10 2v3m4-3v3M10 19v3m4-3v3M2 10h3m-3 4h3m14 0h3m-3-4h3"/></svg>
-        <span data-zh="指令集与支持范围">Supported instructions</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+        <span data-zh="指令集与支持范围">Supported instructions</span><svg class="icon external" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
-      <a data-doc="docs/debugging" href="https://github.com/yorkiemakoto/gemu/blob/main/docs/debugging.md">
-        <svg class="icon" aria-hidden="true"><use href="#trace"/></svg><span data-zh="调试执行轨迹">Debug a trace</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+      <a data-doc="debugging/" href="docs/debugging/">
+        <svg class="icon" aria-hidden="true"><use href="#trace"/></svg><span data-zh="调试执行轨迹">Debug a trace</span><svg class="icon external" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
-      <a data-doc="docs/v3d-p2" href="https://github.com/yorkiemakoto/gemu/blob/main/docs/v3d-p2.md">
+      <a data-doc="qemu/" href="docs/qemu/">
         <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/><path d="m11 9 5 3-5 3Z"/></svg>
-        <span data-zh="回放树莓派 5 实测">Replay a Pi 5 capture</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+        <span data-zh="在 QEMU 启动 EwokOS">Boot EwokOS in QEMU</span><svg class="icon external" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
+      </div>
     </section>
   </main>
   <footer>
@@ -248,8 +346,8 @@ cmake --build build</span>
         <img src="assets/mark.svg" alt="" width="26" height="26">
         <svg aria-hidden="true"><use href="#wordmark"/></svg>
       </a>
-      <a data-doc="docs/README" href="https://github.com/yorkiemakoto/gemu/tree/main/docs" data-zh="文档">Docs</a>
-      <a data-doc="CONTRIBUTING" href="https://github.com/yorkiemakoto/gemu/blob/main/CONTRIBUTING.md" data-zh="参与贡献">Contribute</a>
+      <a data-doc="" href="docs/" data-zh="文档">Docs</a>
+      <a data-doc="contributing/" href="docs/contributing/" data-zh="参与贡献">Contribute</a>
       <a href="https://github.com/yorkiemakoto/gemu">GitHub <svg class="icon external" aria-hidden="true"><use href="#external"/></svg></a>
     </div>
   </footer>
