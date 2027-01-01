@@ -211,7 +211,7 @@
         <div class="eyebrow"><i></i><span data-zh="快速开始">Quickstart</span></div>
         <h2 id="start-head" data-zh="在本机复现">Run it locally</h2>
         <p data-zh="复制命令，在小端主机上复现当前配置。无需显卡或厂商 SDK。">Reproduce your selection on a little-endian host. No GPU or vendor SDK required.</p>
-        <div class="deps"><span>CMake 3.20+</span><span>Ninja</span><span>C11</span><span>C++20</span></div>
+        <div class="deps"><span>Git</span><span>CMake 3.20+</span><span>Ninja</span><span>Clang · C++20</span></div>
       </div>
       <div class="shell">
         <div class="shellbar">
@@ -220,7 +220,8 @@
         </div>
         <pre tabindex="0"><code id="commands"><span id="build-lines">git clone --depth 1 https://github.com/yorkiemakoto/gemu.git
 cd gemu
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+CC=clang CXX=clang++ cmake -S . -B build \
+  -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build</span>
 ./build/gemu run examples/compute/shared.ptx \
   --backend ptx --entry pair_add \

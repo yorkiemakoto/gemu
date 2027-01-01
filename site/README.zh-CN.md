@@ -33,6 +33,8 @@ node site/check.mjs build-pages/public build-native/gemu
 python3 -m http.server 8000 --bind 127.0.0.1 --directory build-pages/public
 ```
 
+实验台提供的本机命令也指定了 Clang。在 Ubuntu 24.04 x86-64 上用 GCC 13.3 和 `-O3` 构建的原生 CLI 在验证时拒绝了随附的 V3D 镜像。Clang 构建和浏览器版本均能加载同一镜像。
+
 用支持模块化 Worker 和 WebAssembly 的浏览器打开 `http://127.0.0.1:8000/`。默认跟随浏览器语言，也可通过 `?lang=zh` 或 `?lang=en` 指定语言。[check.mjs](check.mjs) 独立计算每个元素的预期值，并比对 120 次派发的原生 JSON 和轨迹字节，覆盖 16、32、64 和 128 线程的边界。
 
 ## 发布

@@ -33,6 +33,8 @@ node site/check.mjs build-pages/public build-native/gemu
 python3 -m http.server 8000 --bind 127.0.0.1 --directory build-pages/public
 ```
 
+The playground's copyable command also selects Clang. On Ubuntu 24.04 x86-64 with GCC 13.3 and `-O3`, the native CLI rejected the bundled V3D image during validation. The same image loaded with Clang and in the browser.
+
 Open `http://127.0.0.1:8000/` in a browser with module workers and WebAssembly. Use `?lang=zh` or `?lang=en` to override the browser language. [check.mjs](check.mjs) compares each result with a separate calculation and checks native JSON and trace bytes for 120 launches, including 16-, 32-, 64- and 128-thread boundaries.
 
 ## Publish

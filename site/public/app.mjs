@@ -271,10 +271,9 @@ function renderCommands() {
   if (narrow.matches) {
     // Wrap at argument boundaries. The copied shell script stays executable.
     const continued = ' \\\n  ';
-    lines[0] = lines[0].replace(' https:', continued + 'https:');
-    lines[2] = lines[2].replace(' -D', continued + '-D');
-    lines[4] = lines[4].replace(' examples/', continued + 'examples/');
-    lines[6] = lines[6].replace(' --check', continued + '--check');
+    for (const [i, line] of lines.entries()) {
+      lines[i] = line.replace(/ (?=https:|cmake -S|examples\/|--check)/, continued);
+    }
   }
   $('#command-title').textContent = `Shell · ${targets[job.backend].name}`;
   commands.replaceChildren();
