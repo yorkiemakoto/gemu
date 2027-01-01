@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060a0f">
+  <meta name="color-scheme" content="dark">
+  <title>GEMU — Run GPU kernels on your CPU</title>
+  <meta name="description" content="Explore GPU execution in your browser with GEMU. Run NVIDIA PTX, AMD GCN, AMD RDNA 2 and Broadcom V3D compute kernels, inspect individual lanes and verify every result.">
+  <link rel="canonical" href="https://yorkiemakoto.github.io/gemu/">
+  <meta property="og:title" content="GEMU — GPU compute emulator">
+  <meta property="og:description" content="Run a kernel on four GPU architectures. Inspect every lane in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://yorkiemakoto.github.io/gemu/">
+  <meta property="og:image" content="https://yorkiemakoto.github.io/gemu/assets/gemu-chip.webp">
+  <meta property="og:image:alt" content="GEMU chip with two illuminated layers">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" as="font" href="assets/geist.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body id="overview">
+  <svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="wordmark" viewBox="0 0 451 100" fill="currentColor">
+      <path d="M22 0H95V20H29L22 27V73L29 80H73V60H47V41H95V100H22L0 78V22Z"/>
+      <path d="M116 0H202V20H138V40H194V59H138V80H202V100H116Z"/>
+      <path d="M222 100V0H245L277 43L309 0H332V100H310V33L277 77L244 33V100Z"/>
+      <path d="M354 0H376V72L384 80H421L429 72V0H451V78L429 100H376L354 78Z"/>
+    </symbol>
+    <symbol id="github" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+      <path d="M12 .3a12 12 0 0 0-3.79 23.38c.6.12.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.49 1 .11-.78.42-1.31.76-1.61-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.56 11.56 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.66.24 2.88.12 3.18a4.62 4.62 0 0 1 1.23 3.22c0 4.61-2.8 5.62-5.47 5.92.43.38.81 1.1.81 2.23v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .3Z"/>
+    </symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z" stroke-width="3" fill="currentColor"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="trace" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  </svg>
+  <a class="skip" href="#playground" data-zh="跳到演示">Skip to playground</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#overview" aria-label="GEMU">
+        <img src="assets/mark.svg" alt="" width="34" height="34">
+        <svg aria-hidden="true"><use href="#wordmark"/></svg>
+      </a>
+      <nav id="nav">
+        <a href="#overview" data-zh="概览" aria-current="location">Overview</a>
+        <a href="#playground" data-zh="在线演示">Playground</a>
+        <a href="#quickstart" data-zh="快速开始">Quickstart</a>
+        <a href="https://github.com/yorkiemakoto/gemu/tree/main/docs" data-doc="docs/README">
+          <span data-zh="文档">Docs</span> <svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+        </a>
+      </nav>
+      <div class="tools">
+        <button id="language" aria-label="切换至简体中文"><svg class="icon globe" aria-hidden="true"><use href="#globe"/></svg><span>中文</span></button>
+        <a class="repo" href="https://github.com/yorkiemakoto/gemu" aria-label="GitHub">
+          <svg class="icon github" aria-hidden="true"><use href="#github"/></svg><span>GitHub</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+        </a>
+        <button id="menu" aria-label="Menu" data-label="菜单" aria-controls="nav" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap stage">
+        <div class="intro">
+          <div class="eyebrow"><i></i><span data-zh="GPU 计算模拟器">GPU compute emulator</span></div>
+          <h1 id="title"><span data-zh="用 CPU 运行">Run GPU kernels</span><br><span class="gradient" data-zh="GPU 内核">on your CPU.</span></h1>
+          <p data-zh="逐条跟踪指令，查看每个通道的写入，对比 NVIDIA、AMD 和 Broadcom 的计算结果。">Trace instructions, inspect lanes, and verify results across NVIDIA, AMD, and Broadcom.</p>
+          <div class="actions">
+            <a class="button primary" href="#playground"><svg class="icon play" aria-hidden="true"><use href="#play"/></svg><span data-zh="在线运行">Try in browser</span></a>
+            <a class="button" href="#quickstart"><svg class="icon terminal" aria-hidden="true"><use href="#terminal"/></svg><span data-zh="快速开始">Quickstart</span></a>
+          </div>
+        </div>
+        <div class="chip" aria-hidden="true">
+          <img src="assets/gemu-chip.webp" alt="" fetchpriority="high" width="1536" height="1024">
+          <svg viewBox="0 0 1536 1024" fill="none" stroke="#b2fffa" stroke-width="4" stroke-linecap="round">
+            <path d="M32 27 242 146 237 220 356 286M1470 32 1316 122 1318 227 1191 302"/>
+            <path d="M0 553H91L172 598H293M1535 572H1455L1382 614H1257"/>
+            <path d="M275 700H143L0 784M1260 642H1398L1461 606H1535"/>
+            <path d="M444 804 275 899 266 1002M1091 808 1263 878 1270 1020"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+    <section id="playground" class="wrap" aria-labelledby="play-head">
+      <div class="section-top">
+        <h2 id="play-head"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg><span data-zh="内核实验台">Kernel playground</span></h2>
+        <div class="runtime"><i></i><span id="state" role="status">Loading…</span></div>
+      </div>
+      <noscript>Enable JavaScript and WebAssembly for the playground. 请启用 JavaScript 与 WebAssembly。</noscript>
+      <div class="lab">
+        <div id="targets" role="group" aria-label="Architecture" data-label="架构">
+          <button data-backend="ptx" aria-pressed="true">
+            <svg viewBox="0 0 56 56" class="arch" aria-hidden="true">
+              <path fill-opacity=".22" d="m3 35 25 13 25-13v5L28 53 3 40Z"/>
+              <path fill-opacity=".32" d="m3 25 25 13 25-13v5L28 43 3 30Z"/>
+              <path fill-opacity=".14" d="m3 16 25-13 25 13-25 13Z"/>
+              <path fill-opacity=".55" d="m3 16 25 13 25-13v5L28 34 3 21Z"/>
+              <path d="m17 16 11-6 11 6-11 6Z" fill-opacity=".65"/>
+              <path d="M28 29v5m0 4v5m0 5v5"/>
+            </svg>
+            <span>NVIDIA PTX<small>sm_80 <b>·</b> Warp 32</small></span><i></i>
+          </button>
+          <button data-backend="gfx900" aria-pressed="false">
+            <svg viewBox="0 0 56 56" class="arch" aria-hidden="true">
+              <g id="cube">
+                <path d="m3 23 11-6 11 6-11 6Z" fill-opacity=".5"/>
+                <path d="M3 23v13l11 6V29Z" fill-opacity=".09"/>
+                <path d="M14 29v13l11-6V23Z" fill-opacity=".3"/>
+              </g>
+              <use href="#cube" x="28"/>
+              <use href="#cube" x="14" y="10"/>
+              <use href="#cube" x="14" y="-15"/>
+            </svg>
+            <span>AMD GCN<small>gfx900 <b>·</b> Wave 64</small></span><i></i>
+          </button>
+          <button data-backend="gfx1030" aria-pressed="false">
+            <svg viewBox="0 0 56 56" class="arch" aria-hidden="true">
+              <path d="M3 32 28 18 53 32 28 46Z" fill-opacity=".06"/>
+              <path d="M3 32v5l25 14 25-14v-5L28 46Z" fill-opacity=".23"/>
+              <g id="die">
+                <path d="m3 19 11-6 11 6-11 6Z" fill-opacity=".5"/>
+                <path d="M3 19v8l11 6V25Z" fill-opacity=".09"/>
+                <path d="M14 25v8l11-6v-8Z" fill-opacity=".27"/>
+              </g>
+              <use href="#die" x="14" y="-8"/>
+              <use href="#die" x="28"/>
+              <use href="#die" x="14" y="8"/>
+            </svg>
+            <span>AMD RDNA 2<small>gfx1030 <b>·</b> Wave 32</small></span><i></i>
+          </button>
+          <button data-backend="v3d" aria-pressed="false">
+            <svg viewBox="0 0 56 56" class="arch" aria-hidden="true">
+              <path d="M28 2 51 15 28 28 5 15Z" fill-opacity=".38"/>
+              <path d="M5 15v26l23 13V28Z" fill-opacity=".09"/>
+              <path d="M51 15v26L28 54V28Z" fill-opacity=".24"/>
+              <path d="m5 24 23 13 23-13M5 33l23 13 23-13M13 45V20L36 7m-16 42V24L43 11M13 11l23 13v25M20 7l23 13v25" fill="none"/>
+            </svg>
+            <span>Broadcom V3D<small>v7.1 <b>·</b> SIMD 16</small></span><i></i>
+          </button>
+        </div>
+        <div class="instrument">
+          <div class="settings">
+            <label for="kernel" data-zh="内核">Kernel</label>
+            <div class="select">
+              <select id="kernel">
+                <option value="pair_add">pair_add</option>
+                <option value="pair_mul">pair_mul</option>
+              </select>
+              <svg class="icon chevron" aria-hidden="true"><use href="#chevron"/></svg>
+            </div>
+            <a class="expression" href="https://github.com/yorkiemakoto/gemu/blob/main/examples/v3d/kernels.cu">
+              <code><em>if</em> (i &lt; n) <b>z</b>[i] = x[i] <em id="op">+</em> y[i];</code><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <div class="size">
+              <label for="n" data-zh="元素数量">Vector length</label>
+              <input id="n" type="number" value="1003" min="1" max="1024" inputmode="numeric">
+            </div>
+            <input id="range" type="range" min="1" max="1024" value="1003" aria-label="Vector length slider" data-label="调整元素数量">
+            <div class="limits"><span>1</span><span>1,024</span></div>
+            <button class="button primary" id="run"><svg class="icon play" aria-hidden="true"><use href="#play"/></svg><span data-zh="运行内核">Run kernel</span></button>
+          </div>
+          <div class="visual">
+            <div class="mapbar">
+              <h3 data-zh="线程分布">Thread map</h3>
+              <div class="pager">
+                <button id="prev" aria-label="Previous group" data-label="上一组" disabled><svg class="icon chevron" aria-hidden="true"><use href="#chevron"/></svg></button>
+                <span id="group">—</span>
+                <button id="next" aria-label="Next group" data-label="下一组" disabled><svg class="icon chevron" aria-hidden="true"><use href="#chevron"/></svg></button>
+              </div>
+            </div>
+            <div class="threads">
+              <div id="waves" aria-hidden="true"></div>
+              <div id="map" role="group" aria-label="Threads, use arrow keys to move" data-label="线程，使用方向键切换"></div>
+            </div>
+            <div class="legend">
+              <span><i></i><span data-zh="已写入">Written</span> <b id="writes">—</b></span>
+              <span><i></i><span data-zh="跳过">Skipped</span> <b id="skips">—</b></span>
+            </div>
+            <div class="inspector">
+              <div id="lane"></div>
+              <div id="math"></div>
+            </div>
+          </div>
+        </div>
+        <div class="stats">
+          <div id="match" role="status"></div>
+          <dl>
+            <div><dt data-zh="执行步数">Steps</dt><dd id="steps">—</dd></div>
+            <div><dt data-zh="读取">Loads</dt><dd id="loads">—</dd></div>
+            <div><dt data-zh="写入">Stores</dt><dd id="stores">—</dd></div>
+            <div><dt data-zh="保护字">Guards</dt><dd id="guards">—</dd></div>
+          </dl>
+          <button class="trace" id="show" disabled><svg class="icon" aria-hidden="true"><use href="#trace"/></svg><span data-zh="查看轨迹">View trace</span></button>
+        </div>
+        <div role="alert" id="error" hidden></div>
+      </div>
+    </section>
+    <section id="quickstart" class="wrap" aria-labelledby="start-head">
+      <div class="local">
+        <div class="eyebrow"><i></i><span data-zh="快速开始">Quickstart</span></div>
+        <h2 id="start-head" data-zh="在本机复现">Run it locally</h2>
+        <p data-zh="复制命令，在小端主机上复现当前配置。无需显卡或厂商 SDK。">Reproduce your selection on a little-endian host. No GPU or vendor SDK required.</p>
+        <div class="deps"><span>CMake 3.20+</span><span>Ninja</span><span>C11</span><span>C++20</span></div>
+      </div>
+      <div class="shell">
+        <div class="shellbar">
+          <span><svg class="icon terminal" aria-hidden="true"><use href="#terminal"/></svg><span id="command-title">Shell</span></span>
+          <button id="copy"><svg class="icon copy" aria-hidden="true"><use href="#copy-icon"/></svg><span aria-live="polite" data-zh="复制">Copy</span></button>
+        </div>
+        <pre tabindex="0"><code id="commands"><span id="build-lines">git clone --depth 1 https://github.com/yorkiemakoto/gemu.git
+cd gemu
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build</span>
+./build/gemu run examples/compute/shared.ptx \
+  --backend ptx --entry pair_add \
+  --local 128 --size 1003 --check fadd</code></pre>
+      </div>
+    </section>
+    <section class="wrap guides" aria-label="Guides" data-label="指南">
+      <a data-doc="docs/compute" href="https://github.com/yorkiemakoto/gemu/blob/main/docs/compute.md">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9ZM10 2v3m4-3v3M10 19v3m4-3v3M2 10h3m-3 4h3m14 0h3m-3-4h3"/></svg>
+        <span data-zh="指令集与支持范围">Supported instructions</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+      </a>
+      <a data-doc="docs/debugging" href="https://github.com/yorkiemakoto/gemu/blob/main/docs/debugging.md">
+        <svg class="icon" aria-hidden="true"><use href="#trace"/></svg><span data-zh="调试执行轨迹">Debug a trace</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+      </a>
+      <a data-doc="docs/v3d-p2" href="https://github.com/yorkiemakoto/gemu/blob/main/docs/v3d-p2.md">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/><path d="m11 9 5 3-5 3Z"/></svg>
+        <span data-zh="回放树莓派 5 实测">Replay a Pi 5 capture</span><svg class="icon external" aria-hidden="true"><use href="#external"/></svg>
+      </a>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#overview" aria-label="GEMU">
+        <img src="assets/mark.svg" alt="" width="26" height="26">
+        <svg aria-hidden="true"><use href="#wordmark"/></svg>
+      </a>
+      <a data-doc="docs/README" href="https://github.com/yorkiemakoto/gemu/tree/main/docs" data-zh="文档">Docs</a>
+      <a data-doc="CONTRIBUTING" href="https://github.com/yorkiemakoto/gemu/blob/main/CONTRIBUTING.md" data-zh="参与贡献">Contribute</a>
+      <a href="https://github.com/yorkiemakoto/gemu">GitHub <svg class="icon external" aria-hidden="true"><use href="#external"/></svg></a>
+    </div>
+  </footer>
+  <dialog id="trace-dialog" aria-labelledby="trace-title">
+    <div class="shellbar">
+      <h3 id="trace-title"></h3>
+      <button id="dismiss" aria-label="Close" data-label="关闭" autofocus><svg class="icon close" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <pre id="log" tabindex="0"></pre>
+    <a class="trace" id="download-trace" download><svg class="icon download" aria-hidden="true"><use href="#download"/></svg><span data-zh="下载完整轨迹">Download full trace</span></a>
+  </dialog>
+</body>
+</html>

@@ -20,6 +20,7 @@ For `.cu` sources, [build PTX and AMDGPU objects with Clang](compute.md#reproduc
 
 | I want to… | Guide |
 | --- | --- |
+| Inspect individual threads in a browser | [Open the playground](https://yorkiemakoto.github.io/gemu/?lang=en#playground) · [Build the WebAssembly demo](../site/README.md) |
 | Compare four compilations | [One source, four targets](compute.md) · [Read the banner](architecture.md#the-last-64-threads) |
 | Supply my own data | [Manual bindings and dumps](compute.md#checked-and-manual-launches) · [C++20 client](api.md#dispatch-a-compiled-kernel) |
 | Debug a wrong result | [PTX and AMDGPU store traces](debugging.md#trace-the-last-store) · [V3D bounds fault](debugging.md#reproduce-an-out-of-bounds-write) |

@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="https://yorkiemakoto.github.io/gemu/">Website</a> ·
   <a href="#quickstart">Start</a> ·
   <a href="#compare-targets">Targets</a> ·
   <a href="docs/README.md">Docs</a> ·
@@ -22,6 +23,8 @@
 <a name="build-and-test"></a>
 
 ## Quickstart
+
+[Run the kernel in your browser](https://yorkiemakoto.github.io/gemu/?lang=en#playground) or follow the steps below to run it locally.
 
 Build from the repository root on a little-endian host with **CMake 3.20+**, **Ninja** and **C11/C++20** compilers. The bundled kernels run without a GPU, driver or vendor SDK.
 

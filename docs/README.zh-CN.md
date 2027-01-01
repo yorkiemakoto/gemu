@@ -20,6 +20,7 @@
 
 | 任务 | 指南 |
 | --- | --- |
+| 在浏览器中查看单个线程 | [打开内核实验台](https://yorkiemakoto.github.io/gemu/?lang=zh#playground) · [构建 WebAssembly 演示](../site/README.zh-CN.md) |
 | 对照四种编译产物 | [同一份源码，四个目标](compute.zh-CN.md) · [读懂页首图](architecture.zh-CN.md#最后-64-个线程) |
 | 传入自己的数据 | [手工绑定与导出](compute.zh-CN.md#自动校验与手工派发) · [C++20 客户端](api.zh-CN.md#派发已编译的内核) |
 | 定位错误结果 | [PTX 和 AMDGPU 写入跟踪](debugging.zh-CN.md#跟踪最后一次写入) · [V3D 越界写入](debugging.zh-CN.md#复现一次越界写入) |

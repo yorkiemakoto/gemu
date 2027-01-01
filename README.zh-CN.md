@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
+  <a href="https://yorkiemakoto.github.io/gemu/?lang=zh">官网</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#对照不同架构">架构</a> ·
   <a href="docs/README.zh-CN.md">文档</a> ·
@@ -22,6 +23,8 @@
 <a name="构建与测试"></a>
 
 ## 快速开始
+
+[在浏览器中运行示例内核](https://yorkiemakoto.github.io/gemu/?lang=zh#playground)，或按下列步骤在本机运行。
 
 在小端主机上准备 **CMake 3.20+**、**Ninja** 和 **C11/C++20** 编译器，从仓库根目录构建。示例内核已编译好，无需安装显卡驱动或厂商 SDK。
 

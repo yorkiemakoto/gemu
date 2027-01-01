@@ -29,3 +29,7 @@ examples/p42/**/*.md text eol=lf
 examples/compute/*.elf binary -eol
 examples/compute/*.ptx text eol=lf
 examples/compute/SHA256SUMS text eol=lf
+
+# Static site assets.
+site/public/assets/*.woff2 binary -eol
+site/public/assets/*.webp binary -eol
