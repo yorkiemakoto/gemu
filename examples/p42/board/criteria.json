@@ -1,0 +1,8 @@
+{
+  "parent_sha256": "c5a0fa4240827e0778fc00c3fc44fa2fd98b5befc9603ebbf9be8ee8a155274c",
+  "revision": "after excluded AT1 and BT1, before CT1 or any S/I/C process",
+  "replace_identity": "Linux [11:4] and low nibble do not describe the pilot. Require empirical STATUS triplet idle, high, idle. Bit 10 rises as bit 7 toggles, falls as bits 31..28 advance by one modulo 16. Other bits unchanged. Reject absent observations, other transitions, stale or residual bit 6, overflow, unmatched CURRENT_CFG5/6 equality or non-unique program class, and boundaries outside call. Retain all records. CFG4 is descriptive only.",
+  "validation": "CT1 only. 16 quiet spin500/usleep500 windows, then 8 each of minimal_0, chain_2048, q6k_gemv_17x512, chain_g4, chain_8192. Check wrap, variant durations, counters and no false triple in quiet windows.",
+  "assignment": "Require exact CL and CS deltas, no timeout, IRQ off. For strict identification require fewer than 16 other dispatches per process. Report sample gaps. No extrapolation over missing edges.",
+  "independent": "Read INT_STS bit 6 and L2TCACTL bits 8,2:0 on every pass. Require sampled 0,64,0 for latch. Require CLEAN 5 then 4 after latch clear for observed post. No derived internal timestamps."
+}

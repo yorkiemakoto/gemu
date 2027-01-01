@@ -1,0 +1,15 @@
+{
+  "version": "p42-board-1",
+  "baseline": "e96255391ac87da19bd46ec74c699ee4f86559e7",
+  "plan_sha256": "741bea4cc15ffffb7c9bf1df3936f03b7e14097534dfadc2c33a5ff8c412375f",
+  "trial": "AT1 only, minimal_0, chain_2048 and q6k_gemv_17x512 x 8, excluded",
+  "sequence": ["AS0","AS1","BS1","BS0","CS0","CS1","AI1","AI0","BI0","BI1","CI1","CI0","AC0","AC1","BC1","BC0","CC0","CC1"],
+  "S": "P4.1 75 cases, first and warmup, then 21 permuted rounds, frozen 60/15 split",
+  "I": "P4.1 interval permutation 3 rounds of 21 blocks, 1 warmup + 7, never fit",
+  "C": "I with usleep500, usleep200, spin500 in place of q6k, minimal, chain, never fit",
+  "clock": "CNTVCT at 54000000 Hz, 64 empty pairs, u1,cnt1,ns,tick_us,cnt2,u2 outside timed call when instrumented",
+  "irq": "off, no counter reset, no clock change",
+  "identity": "idle endpoints, modulo-256 NUM_COMPLETED delta 1, visible new busy then idle, matching CURRENT signatures during and after, no alternate CL or compute dispatch, no timeout",
+  "signals": "queue status is sampled, no hardware timestamps. Level 6 set then clear and subsequent CLEAN active then idle are separate observations",
+  "inclusion": "Keep all clients, misses and interference, expose paired status only when attributable. Never use trial, controls, first, warmup, interval or holdout in fitting."
+}

@@ -1,0 +1,11 @@
+{
+  "version": "p42-entry-1",
+  "replication_sha256": "e88fef70bba0b46c7acfb953d26882b9b4576b34fa335563f7e0fbfc4fd76bb5",
+  "original_sha256": "d6b512977e3e7dcaf7e0f56c9fb729d9bd8b3407215b0ede30de6fd77a654b2c",
+  "plan_sha256": "741bea4cc15ffffb7c9bf1df3936f03b7e14097534dfadc2c33a5ff8c412375f",
+  "sequence": ["AS1","AS0","BS0","BS1","CS1","CS0"],
+  "population": "Separate processes, same P4.1 jobs, input, geometry, guard checks, permuted rounds -1,0 and 1-21. Exclude -1 and 0 from scoring only.",
+  "0": "Same new binary without the entry readings",
+  "1": "Only the original u1,cnt1,ns,tick_us,cnt2,u2 before the original CL timer. No post clock, observer, MMIO or status sampling.",
+  "selection": "None. Apply external replication protocol unchanged. Include failed pair counts, empty timers, counters, IRQ and all completed CL intervals."
+}

@@ -1,0 +1,3255 @@
+{
+  "runs": {
+    "AT1": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=1481 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 22 18 19 19 21 19 33 18 19 22 19 19 19 18 19 18 19 19 19 18 19 19 19 19 19 18 19 19 19 19 19 19 19 19 19 19 21 19 18 19 20 19 20 19 19 36 21 19 19 19 21 19 19 18 22 19 21 18 19 19 19 19",
+        "upload minimal 0 884 9b853bef",
+        "upload chain 1 1140 65040f79",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=24 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 559 avg 254us",
+          "cl_dispatch 623893 avg 1070us",
+          "cl_free 553 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 705665 timeout 0 | avg us pre 3 exec 936 post 3 | pre span 93438KB full 0 skip 0 | post span 93889KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623892 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 38929,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 562 avg 254us",
+          "cl_dispatch 623917 avg 1070us",
+          "cl_free 556 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 705689 timeout 0 | avg us pre 3 exec 936 post 3 | pre span 93435KB full 0 skip 0 | post span 93885KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623916 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "9ee01eac7ccab2ca181d99cee63ba669",
+      "common": true,
+      "page": 16384,
+      "window": 160,
+      "raw_sha256": "bb9ecc0c7e04c385980887c0cc26b457d2aeafd6dba13de84c4d40ddc3c5d8b4",
+      "readback": "AT1.result.zlib"
+    },
+    "BT1": {
+      "log": [
+        "run=B g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=1176 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 20 20 20 19 19 20 20 19 19 20 36 22 19 19 19 19 21 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 21 19 33 19 19 21 19 19 19 19 22 19 19 19 19 21",
+        "upload minimal 0 884 9b853bef",
+        "upload chain 1 1140 65040f79",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=24 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 562 avg 254us",
+          "cl_dispatch 623917 avg 1070us",
+          "cl_free 556 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 705819 timeout 0 | avg us pre 3 exec 936 post 3 | pre span 93423KB full 0 skip 0 | post span 93871KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623916 p3 e1052 o2"
+        ]
+      },
+      "after": {
+        "stat": [
+          "cl_program 565 avg 253us",
+          "cl_dispatch 623941 avg 1070us",
+          "cl_free 559 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 705843 timeout 0 | avg us pre 3 exec 936 post 3 | pre span 93420KB full 0 skip 0 | post span 93868KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623940 p3 e1052 o2"
+        ]
+      },
+      "md5": "c4e8103e3a997c509cbaa201cc6ed3d3",
+      "common": true,
+      "page": 16384,
+      "window": 160,
+      "transitions": [
+        "events 0 -18/b0003080/0/0/0 885/b0003400/0/0/0 911/c0003000/40/0/0 971/c0003000/0/0/0 980/c0003000/0/4/0",
+        "events 1 -10/c0003000/0/4/0 397/c0003000/0/0/0 484/c0003480/0/0/0 499/d0003080/40/0/0 533/d0003080/0/0/0 543/d0003080/0/4/0",
+        "events 2 -8/d0003080/0/4/0 392/d0003080/0/0/0 484/d0003400/0/0/0 493/e0003000/40/0/0 536/e0003000/0/0/0 548/e0003000/0/4/0",
+        "events 3 -10/e0003000/0/4/0 391/e0003000/0/0/0 479/e0003480/0/0/0 489/f0003080/40/0/0 532/f0003080/0/0/0 541/f0003080/0/4/0",
+        "events 4 -9/f0003080/0/4/0 373/f0003080/0/0/0 466/f0003400/0/0/0 475/3000/40/0/0 518/3000/0/0/0 532/3000/0/4/0",
+        "events 5 -12/3000/0/4/0 386/3000/0/0/0 485/3480/0/0/0 494/10003080/40/0/0 537/10003080/0/0/0 546/10003080/0/4/0",
+        "events 6 -11/10003080/0/4/0 373/10003080/0/0/0 465/10003400/0/0/0 474/20003000/40/0/0 517/20003000/0/0/0 532/20003000/0/4/0",
+        "events 7 -9/20003000/0/4/0 373/20003000/0/0/0 471/20003480/0/0/0 480/30003080/40/0/0 522/30003080/0/0/0 531/30003080/0/4/0",
+        "events 8 -9/30003080/0/0/0 562/30003080/0/1/0 586/30003080/0/0/0 650/30003400/0/0/0 10313/40003000/40/0/0 21340/40003000/0/4/0",
+        "events 9 -14/40003000/0/4/0 419/40003000/0/0/0 447/40003000/0/1/0 479/40003000/0/0/0 539/40003480/0/0/0 10180/50003080/40/0/0 65137/50003080/0/0/0 65153/50003080/0/5/0 65179/50003080/0/4/0",
+        "events 10 -12/50003080/0/4/0 412/50003080/0/0/0 447/50003080/0/1/0 473/50003080/0/0/0 533/50003400/0/0/0 10174/60003000/40/0/0 37311/60003000/0/0/0 37320/60003000/0/5/0 37352/60003000/0/4/0",
+        "events 11 -13/60003000/0/4/0 422/60003000/0/0/0 449/60003000/0/1/0 481/60003000/0/0/0 541/60003480/0/0/0 10176/70003080/40/0/0 51257/70003080/0/0/0 51271/70003080/0/5/0 51298/70003080/0/4/0",
+        "events 12 -17/70003080/0/4/0 429/70003080/0/0/0 462/70003080/0/1/0 488/70003080/0/0/0 566/70003400/0/0/0 10207/80003000/40/0/0 51145/80003000/0/0/0 51154/80003000/0/5/0 51186/80003000/0/4/0",
+        "events 13 -13/80003000/0/4/0 429/80003000/0/0/0 465/80003000/0/1/0 489/80003000/0/0/0 550/80003480/0/0/0 10188/90003080/40/0/0 65149/90003080/0/0/0 65164/90003080/0/5/0 65190/90003080/0/4/0",
+        "events 14 -19/90003080/0/4/0 432/90003080/0/0/0 465/90003080/0/1/0 492/90003080/0/0/0 552/90003400/0/0/0 10187/a0003000/40/0/0 37385/a0003000/0/0/0 37394/a0003000/0/5/0 37427/a0003000/0/4/0",
+        "events 15 -16/a0003000/0/4/0 413/a0003000/0/0/0 440/a0003000/0/1/0 472/a0003000/0/0/0 532/a0003480/0/0/0 10167/a0003480/40/0/0 10176/b0003080/40/0/0 51270/b0003080/0/0/0 51279/b0003080/0/5/0 51304/b0003080/0/4/0",
+        "events 16 -17/b0003080/0/0/0 708/b0003080/0/1/0 757/b0003080/0/0/0 818/b0003400/0/0/0 3881/c0003000/40/0/0 37820/c0003000/0/0/0 37830/c0003000/0/5/0 37873/c0003000/0/4/0",
+        "events 17 -15/c0003000/0/4/0 435/c0003000/0/0/0 474/c0003000/0/1/0 515/c0003000/0/0/0 585/c0003480/0/0/0 3624/d0003080/40/0/0 48784/d0003080/0/0/0 48799/d0003080/0/5/0 48843/d0003080/0/4/0",
+        "events 18 -15/d0003080/0/4/0 477/d0003080/0/0/0 511/d0003080/0/1/0 554/d0003080/0/0/0 624/d0003400/0/0/0 3657/e0003000/40/0/0 62747/e0003000/0/0/0 62757/e0003000/0/5/0 62803/e0003000/0/4/0",
+        "events 19 -13/e0003000/0/4/0 454/e0003000/0/0/0 481/e0003000/0/1/0 530/e0003000/0/0/0 590/e0003480/0/0/0 3630/e0003480/40/0/0 3639/f0003080/40/0/0 34852/f0003080/0/0/0 34861/f0003080/0/5/0 34904/f0003080/0/4/0",
+        "events 20 -16/f0003080/0/4/0 443/f0003080/0/0/0 477/f0003080/0/1/0 520/f0003080/0/0/0 590/f0003400/0/0/0 3626/3000/40/0/0 49238/3000/0/4/0",
+        "events 21 -12/3000/0/4/0 454/3000/0/0/0 491/3000/0/1/0 532/3000/0/0/0 602/3480/0/0/0 3640/10003080/40/0/0 48728/10003080/0/0/0 48743/10003080/0/5/0 48786/10003080/0/4/0",
+        "events 22 -16/10003080/0/4/0 452/10003080/0/0/0 485/10003080/0/1/0 528/10003080/0/0/0 598/10003400/0/0/0 3630/20003000/40/0/0 48828/20003000/0/0/0 48837/20003000/0/5/0 48886/20003000/0/4/0",
+        "events 23 -12/20003000/0/4/0 438/20003000/0/0/0 465/20003000/0/1/0 514/20003000/0/0/0 574/20003480/0/0/0 3605/30003080/40/0/0 48822/30003080/0/0/0 48839/30003080/0/5/0 48881/30003080/0/4/0"
+      ],
+      "raw_sha256": "957dd8c651a2484db9af8ff43c6e20ed4314a8b2ae006fcb31dd409d6f3d9df6",
+      "readback": "AT1.result.zlib"
+    },
+    "CT1": {
+      "log": [
+        "run=C g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=3020 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 19 19 33 19 19 19 19 19 19 20 19 19 32 19 19 22 19 19 20 21 19 19 19 19 21 19 20 19 19 22 19 34 19 19 19 19 19 19 19 19 19 33 19 19 19 19 19 19 19 19 19 32 19 19 19 19 21 19 19 19 20 20",
+        "upload minimal 0 884 9b853bef",
+        "upload chain 1 1140 65040f79",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=40 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 565 avg 253us",
+          "cl_dispatch 623941 avg 1070us",
+          "cl_free 559 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 706049 timeout 0 | avg us pre 3 exec 936 post 3 | pre span 93402KB full 0 skip 0 | post span 93845KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623940 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 568 avg 253us",
+          "cl_dispatch 623981 avg 1070us",
+          "cl_free 562 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 706089 timeout 0 | avg us pre 3 exec 936 post 3 | pre span 93397KB full 0 skip 0 | post span 93840KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623980 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "970fe6096e0b4cbcf1de6cbff6905c08",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "403c7813188c12901e42e5b2239f47017837e78d80b8f1b61dd0beefb60ef9af",
+      "readback": "CT1.result.zlib"
+    },
+    "AV1": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2480 clock_rc=0 gpu_hz=1150000000",
+        "timer 20 19 18 19 22 33 19 18 20 19 21 19 19 19 22 22 19 19 19 19 19 19 19 19 19 18 19 19 19 19 19 19 19 19 19 19 19 18 20 18 19 21 19 19 33 18 21 19 19 19 22 19 19 19 32 19 21 19 19 19 21 19 19 19",
+        "upload minimal 0 884 9b853bef",
+        "upload chain 1 1140 65040f79",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=56 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 568 avg 253us",
+          "cl_dispatch 623981 avg 1070us",
+          "cl_free 562 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 706289 timeout 0 | avg us pre 3 exec 935 post 3 | pre span 93380KB full 0 skip 0 | post span 93818KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623980 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 38929,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 571 avg 252us",
+          "cl_dispatch 624037 avg 1070us",
+          "cl_free 565 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 706347 timeout 0 | avg us pre 3 exec 935 post 3 | pre span 93372KB full 0 skip 0 | post span 93810KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n624036 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "36d3a863eaa4b7a1f22d33590f5033e8",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "de349e38a6de17c229186eb110ee604f73e56a65e28ed9142e0464eb18d519d3",
+      "readback": "AV1.result.zlib"
+    },
+    "AS0": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2737 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 19 19 33 19 19 19 22 19 19 19 19 23 20 22 19 19 20 20 19 18 20 34 19 18 19 19 20 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 23 19 19 19 22 19 19 19",
+        "upload four 0 1124 a4f815d1",
+        "upload chase 1 980 f2607739",
+        "upload chain 2 1140 65040f79",
+        "upload stream 3 1092 513c55c5",
+        "upload gather 4 1132 3a592b2e",
+        "upload minimal 5 884 9b853bef",
+        "upload q6k_gemv 6 6932 96bfbf93",
+        "upload pair_add 7 1012 8f89b40e",
+        "upload chunk_sum 8 1316 49c1e75b",
+        "PASS CL=1725 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 571 avg 252us",
+          "cl_dispatch 624037 avg 1070us",
+          "cl_free 565 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 706413 timeout 0 | avg us pre 3 exec 935 post 3 | pre span 93366KB full 0 skip 0 | post span 93803KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n624036 p3 e1052 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 580 avg 250us",
+          "cl_dispatch 625762 avg 1069us",
+          "cl_free 574 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 708146 timeout 0 | avg us pre 3 exec 934 post 3 | pre span 93175KB full 0 skip 0 | post span 93610KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n625761 p3 e1051 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 39478,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "eee212f1656cac42a9e95c9900ab62d6",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "raw_sha256": "1b230cbbe8645e4cdd56aa67d53c4469d66597d148a04a881aa75affd337139c",
+      "readback": "AS0.result.zlib"
+    },
+    "AS1": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2720 clock_rc=0 gpu_hz=1150000000",
+        "timer 20 20 21 18 19 20 20 19 19 19 19 20 20 19 19 20 19 19 33 19 19 19 20 19 19 19 19 19 32 19 19 19 19 19 19 19 19 19 19 20 19 19 19 19 19 19 19 21 21 19 19 19 19 22 19 19 19 36 21 19 19 20 19 19",
+        "upload four 0 1124 a4f815d1",
+        "upload chase 1 980 f2607739",
+        "upload chain 2 1140 65040f79",
+        "upload stream 3 1092 513c55c5",
+        "upload gather 4 1132 3a592b2e",
+        "upload minimal 5 884 9b853bef",
+        "upload q6k_gemv 6 6932 96bfbf93",
+        "upload pair_add 7 1012 8f89b40e",
+        "upload chunk_sum 8 1316 49c1e75b",
+        "PASS CL=1725 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 580 avg 250us",
+          "cl_dispatch 625762 avg 1069us",
+          "cl_free 574 avg 127us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 708148 timeout 0 | avg us pre 3 exec 934 post 3 | pre span 93175KB full 0 skip 0 | post span 93610KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n625761 p3 e1051 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 39478,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 589 avg 249us",
+          "cl_dispatch 627487 avg 1068us",
+          "cl_free 583 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 709881 timeout 0 | avg us pre 3 exec 934 post 3 | pre span 92963KB full 0 skip 0 | post span 93396KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n627486 p3 e1050 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "668cc1b62309611504e22bb3d5927452",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "6d4ef4e0f0adcfc6dc198beb651a98ebca4dfc311b8590cc3a8d6ffc452d9c25",
+      "readback": "AS0.result.zlib"
+    },
+    "BS1": {
+      "log": [
+        "run=B g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2587 clock_rc=0 gpu_hz=1150000000",
+        "timer 34 19 19 21 19 19 19 22 19 21 19 19 19 20 19 19 19 19 19 18 19 19 19 19 19 20 19 19 33 19 19 19 19 18 19 19 19 19 33 19 20 21 19 19 21 19 19 19 19 20 19 21 19 19 20 22 19 34 19 19 19 19 19 19",
+        "upload chain 0 1140 65040f79",
+        "upload stream 1 1092 513c55c5",
+        "upload gather 2 1132 3a592b2e",
+        "upload pair_add 3 1012 8f89b40e",
+        "upload chunk_sum 4 1316 49c1e75b",
+        "upload chase 5 980 f2607739",
+        "upload q6k_gemv 6 6932 96bfbf93",
+        "upload minimal 7 884 9b853bef",
+        "upload four 8 1124 a4f815d1",
+        "PASS CL=1725 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 589 avg 249us",
+          "cl_dispatch 627487 avg 1068us",
+          "cl_free 583 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 709881 timeout 0 | avg us pre 3 exec 934 post 3 | pre span 92963KB full 0 skip 0 | post span 93396KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n627486 p3 e1050 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41676,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 598 avg 247us",
+          "cl_dispatch 629212 avg 1067us",
+          "cl_free 592 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 711614 timeout 0 | avg us pre 3 exec 933 post 3 | pre span 92754KB full 0 skip 0 | post span 93187KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n629211 p3 e1049 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40028,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "414c1bb3f9192fb0dad619bd6618b42d",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "ec2367f98ef3f75c3ae481763c0938cb1bbede93285f6fec34be34599d79f09a",
+      "readback": "AS0.result.zlib"
+    },
+    "BS0": {
+      "log": [
+        "run=B g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2962 clock_rc=0 gpu_hz=1150000000",
+        "timer 20 19 19 19 19 19 19 20 20 34 19 19 19 19 19 19 19 19 19 32 19 19 19 19 19 19 21 19 19 19 19 21 19 19 19 22 19 19 34 19 19 20 20 19 19 20 19 19 19 19 18 19 20 19 19 19 19 19 19 19 19 19 19 19",
+        "upload chain 0 1140 65040f79",
+        "upload stream 1 1092 513c55c5",
+        "upload gather 2 1132 3a592b2e",
+        "upload pair_add 3 1012 8f89b40e",
+        "upload chunk_sum 4 1316 49c1e75b",
+        "upload chase 5 980 f2607739",
+        "upload q6k_gemv 6 6932 96bfbf93",
+        "upload minimal 7 884 9b853bef",
+        "upload four 8 1124 a4f815d1",
+        "PASS CL=1725 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 598 avg 247us",
+          "cl_dispatch 629212 avg 1067us",
+          "cl_free 592 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 711614 timeout 0 | avg us pre 3 exec 933 post 3 | pre span 92754KB full 0 skip 0 | post span 93187KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n629211 p3 e1049 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 607 avg 246us",
+          "cl_dispatch 630937 avg 1065us",
+          "cl_free 601 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 713347 timeout 0 | avg us pre 3 exec 932 post 3 | pre span 92538KB full 0 skip 0 | post span 92970KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n630936 p3 e1048 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "3b70a84f1d46c52ca8cabe45042736b8",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "raw_sha256": "f6d3cf535531b2d31e62ee3d4e21960a134fbbe63fa114911df2af66e6c36818",
+      "readback": "AS0.result.zlib"
+    },
+    "CS0": {
+      "log": [
+        "run=C g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2759 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 21 22 19 20 19 19 19 19 19 19 18 19 19 34 20 19 19 19 19 18 19 19 19 33 19 19 19 19 20 19 19 19 19 20 22 19 19 19 22 19 19 19 36 21 18 20 19 19 20 20 19 19 33 19 18 19 19 19 19 19 19 19 19",
+        "upload four 0 1124 a4f815d1",
+        "upload chain 1 1140 65040f79",
+        "upload stream 2 1092 513c55c5",
+        "upload gather 3 1132 3a592b2e",
+        "upload chase 4 980 f2607739",
+        "upload chunk_sum 5 1316 49c1e75b",
+        "upload pair_add 6 1012 8f89b40e",
+        "upload q6k_gemv 7 6932 96bfbf93",
+        "upload minimal 8 884 9b853bef",
+        "PASS CL=1725 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 607 avg 246us",
+          "cl_dispatch 630937 avg 1065us",
+          "cl_free 601 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 713349 timeout 0 | avg us pre 3 exec 932 post 3 | pre span 92538KB full 0 skip 0 | post span 92969KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n630936 p3 e1048 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 616 avg 244us",
+          "cl_dispatch 632662 avg 1064us",
+          "cl_free 610 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 715080 timeout 0 | avg us pre 3 exec 931 post 3 | pre span 92332KB full 0 skip 0 | post span 92762KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n632661 p3 e1047 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "95bbe5d3abd5d032f5ee8cb49f36370c",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "raw_sha256": "6e5426a20ae32db4cff27d24f8d02628ed5de9b0a7efbbd94e7e223acfa9fe15",
+      "readback": "AS0.result.zlib"
+    },
+    "CS1": {
+      "log": [
+        "run=C g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2759 clock_rc=0 gpu_hz=1150000000",
+        "timer 32 19 19 19 19 19 20 19 19 19 19 35 21 19 19 18 19 20 21 20 19 19 19 19 33 19 19 19 19 19 19 19 19 19 33 19 19 19 19 19 21 21 19 19 19 20 19 19 19 22 19 19 19 33 19 20 22 19 19 20 19 19 19 19",
+        "upload four 0 1124 a4f815d1",
+        "upload chain 1 1140 65040f79",
+        "upload stream 2 1092 513c55c5",
+        "upload gather 3 1132 3a592b2e",
+        "upload chase 4 980 f2607739",
+        "upload chunk_sum 5 1316 49c1e75b",
+        "upload pair_add 6 1012 8f89b40e",
+        "upload q6k_gemv 7 6932 96bfbf93",
+        "upload minimal 8 884 9b853bef",
+        "PASS CL=1725 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 616 avg 244us",
+          "cl_dispatch 632662 avg 1064us",
+          "cl_free 610 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 715082 timeout 0 | avg us pre 3 exec 931 post 3 | pre span 92332KB full 0 skip 0 | post span 92762KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n632661 p3 e1047 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 625 avg 243us",
+          "cl_dispatch 634387 avg 1063us",
+          "cl_free 619 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 716813 timeout 0 | avg us pre 3 exec 931 post 3 | pre span 92122KB full 0 skip 0 | post span 92551KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n634386 p3 e1045 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41676,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "c731fe7082c052eb657afcda7a179bf8",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "9449a1feed73751f74a5dd3e63369cd9923a681a69eef7a11f12d5862a41705e",
+      "readback": "AS0.result.zlib"
+    },
+    "AI1": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2775 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 19 19 19 19 24 19 19 19 18 19 19 19 33 19 25 22 25 20 21 19 19 32 19 22 19 19 19 21 19 19 19 19 19 20 19 19 19 19 19 19 33 19 19 19 19 19 19 19 19 19 33 19 19 19 19 19 18 19 19 19 19 20",
+        "upload q6k_gemv 0 6932 96bfbf93",
+        "upload chain 1 1140 65040f79",
+        "upload minimal 2 884 9b853bef",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 625 avg 243us",
+          "cl_dispatch 634387 avg 1063us",
+          "cl_free 619 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 716815 timeout 0 | avg us pre 3 exec 931 post 3 | pre span 92122KB full 0 skip 0 | post span 92551KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n634386 p3 e1045 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41676,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 628 avg 243us",
+          "cl_dispatch 634891 avg 1063us",
+          "cl_free 622 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 717319 timeout 0 | avg us pre 3 exec 930 post 3 | pre span 92057KB full 0 skip 0 | post span 92486KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n634890 p3 e1045 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "4dc407a36cafa551e0b59944587f26a6",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "f68091b62203248502a2203ebf1e68849107a2ea76d9d6769c52fb0afd1ef98e",
+      "readback": "AT1.result.zlib"
+    },
+    "AI0": {
+      "log": [
+        "run=A g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2762 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 19 19 32 19 19 19 19 19 19 19 18 19 19 19 20 19 19 19 19 19 22 19 19 19 19 22 19 19 19 23 19 33 19 19 19 22 19 19 19 21 19 19 19 19 19 19 19 18 19 19 19 19 19 19 19 19 19 19 19 19 19 19",
+        "upload q6k_gemv 0 6932 96bfbf93",
+        "upload chain 1 1140 65040f79",
+        "upload minimal 2 884 9b853bef",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 628 avg 243us",
+          "cl_dispatch 634891 avg 1063us",
+          "cl_free 622 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 717321 timeout 0 | avg us pre 3 exec 930 post 3 | pre span 92057KB full 0 skip 0 | post span 92485KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n634890 p3 e1045 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 631 avg 243us",
+          "cl_dispatch 635395 avg 1062us",
+          "cl_free 625 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 717825 timeout 0 | avg us pre 3 exec 930 post 3 | pre span 91992KB full 0 skip 0 | post span 92420KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n635394 p3 e1044 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "4c6207bc01d95a246d908f0759994d3a",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "raw_sha256": "df3e8d760ea8c12516de1bcd313ff20366939c7d2abae1870c69f35fd4d8244f",
+      "readback": "AT1.result.zlib"
+    },
+    "BI0": {
+      "log": [
+        "run=B g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2770 clock_rc=0 gpu_hz=1150000000",
+        "timer 20 21 22 19 19 21 19 20 19 33 19 20 20 19 18 20 22 19 19 19 19 19 18 19 18 19 19 19 20 19 19 19 19 19 19 20 19 19 19 19 19 19 20 20 19 19 21 22 33 21 19 19 19 22 19 19 19 22 22 19 19 20 19 20",
+        "upload chain 0 1140 65040f79",
+        "upload q6k_gemv 1 6932 96bfbf93",
+        "upload minimal 2 884 9b853bef",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 631 avg 243us",
+          "cl_dispatch 635395 avg 1062us",
+          "cl_free 625 avg 126us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 717827 timeout 0 | avg us pre 3 exec 930 post 3 | pre span 91992KB full 0 skip 0 | post span 92420KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n635394 p3 e1044 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 634 avg 243us",
+          "cl_dispatch 635899 avg 1062us",
+          "cl_free 628 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 718331 timeout 0 | avg us pre 3 exec 930 post 3 | pre span 91928KB full 0 skip 0 | post span 92355KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n635898 p3 e1044 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "3caae5154860835a32cdd54f13fc8b47",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "raw_sha256": "8a19cc63526a23559528ec03f43cace2bdc65d510bd1788629cb22343cf5dd1e",
+      "readback": "AT1.result.zlib"
+    },
+    "BI1": {
+      "log": [
+        "run=B g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2781 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 22 19 19 19 19 19 22 19 19 19 22 19 19 33 19 21 19 19 19 19 21 19 19 19 19 19 19 18 19 19 19 19 19 19 19 19 19 19 19 19 19 20 19 19 18 19 19 21 19 19 18 22 33 19 19 19 21 19 19 19 19 20 21",
+        "upload chain 0 1140 65040f79",
+        "upload q6k_gemv 1 6932 96bfbf93",
+        "upload minimal 2 884 9b853bef",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 634 avg 243us",
+          "cl_dispatch 635899 avg 1062us",
+          "cl_free 628 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 718333 timeout 0 | avg us pre 3 exec 930 post 3 | pre span 91927KB full 0 skip 0 | post span 92355KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n635898 p3 e1044 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 637 avg 242us",
+          "cl_dispatch 636403 avg 1061us",
+          "cl_free 631 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 718837 timeout 0 | avg us pre 3 exec 929 post 3 | pre span 91863KB full 0 skip 0 | post span 92291KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n636402 p3 e1043 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 42226,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "1a798105e6241adb4a4b62b52ce9f2b1",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "c1f802bc65d282cda4308bf6cc65dc5943828757e34ec1daed5fed56f990084f",
+      "readback": "AT1.result.zlib"
+    },
+    "CI1": {
+      "log": [
+        "run=C g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2756 clock_rc=0 gpu_hz=1150000000",
+        "timer 19 19 33 19 19 19 19 19 19 20 19 19 32 19 21 19 19 19 19 19 21 19 19 19 20 20 19 19 21 23 19 33 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 19 20 19 18 19 19 19 19 19 19 19 19 20 19",
+        "upload chain 0 1140 65040f79",
+        "upload minimal 1 884 9b853bef",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 637 avg 242us",
+          "cl_dispatch 636403 avg 1061us",
+          "cl_free 631 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 718839 timeout 0 | avg us pre 3 exec 929 post 3 | pre span 91863KB full 0 skip 0 | post span 92290KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n636402 p3 e1043 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 640 avg 242us",
+          "cl_dispatch 636907 avg 1061us",
+          "cl_free 634 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719343 timeout 0 | avg us pre 3 exec 929 post 3 | pre span 91799KB full 0 skip 0 | post span 92226KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n636906 p3 e1043 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "e7a405eaac351f9d985e21f83fa36439",
+      "common": true,
+      "page": 16384,
+      "window": 712,
+      "raw_sha256": "435c905d5998027e044c9b5f01f30c9061acae166020a87c0b20587f74f072b6",
+      "readback": "AT1.result.zlib"
+    },
+    "CI0": {
+      "log": [
+        "run=C g2d=71 device=VideoCore VII (V3D 7.1) hz=54000000 tick_us=2742 clock_rc=0 gpu_hz=1150000000",
+        "timer 20 32 19 19 20 21 19 19 19 18 19 19 19 27 35 20 19 19 20 19 19 20 19 19 19 22 19 19 19 37 19 21 19 19 19 19 19 19 21 19 19 19 19 19 19 19 19 19 19 19 20 19 20 19 19 19 19 22 34 20 19 19 19 21",
+        "upload chain 0 1140 65040f79",
+        "upload minimal 1 884 9b853bef",
+        "upload q6k_gemv 2 6932 96bfbf93",
+        "PASS CL=504 sync=0 guards=ok requests=ok base64=aligned fallback=none"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 640 avg 242us",
+          "cl_dispatch 636907 avg 1061us",
+          "cl_free 634 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719345 timeout 0 | avg us pre 3 exec 929 post 3 | pre span 91798KB full 0 skip 0 | post span 92226KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n636906 p3 e1043 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719849 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92161KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "b354e8c2ea03fcb3cfca7fcb8c109358",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "raw_sha256": "890a4192762114ec49c159a0bcae768f6607339959e50cd5328d6f5703b0118e",
+      "readback": "AT1.result.zlib"
+    },
+    "AC0": {
+      "log": [
+        "clock=A hz=54000000",
+        "timer 32 19 19 18 19 19 19 22 19 33 20 19 19 20 21 19 19 22 21 21 19 19 21 19 21 19 19 19 36 19 19 19 19 19 19 19 19 19 34 19 19 19 19 19 19 19 19 19 32 19 19 19 19 19 19 20 19 19 19 19 22 19 19 19",
+        "PASS clock=504"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719851 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92161KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719851 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92161KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "a80f3aaf6c963db1a09b2a3a0f32330b",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "ticks": [
+        [
+          0,
+          983,
+          983,
+          53119,
+          53135,
+          983
+        ],
+        [
+          983,
+          1961,
+          978,
+          105966,
+          105993,
+          1961
+        ],
+        [
+          1961,
+          2939,
+          978,
+          158783,
+          158797,
+          2939
+        ],
+        [
+          2939,
+          3918,
+          979,
+          211599,
+          211614,
+          3918
+        ],
+        [
+          3918,
+          4896,
+          978,
+          264444,
+          264458,
+          4896
+        ],
+        [
+          4896,
+          5875,
+          979,
+          317278,
+          317296,
+          5875
+        ],
+        [
+          5875,
+          6853,
+          978,
+          370095,
+          370201,
+          6853
+        ],
+        [
+          6853,
+          7831,
+          978,
+          423197,
+          423212,
+          7831
+        ],
+        [
+          7831,
+          8809,
+          978,
+          475756,
+          475962,
+          8809
+        ],
+        [
+          8809,
+          9788,
+          979,
+          528576,
+          528774,
+          9788
+        ],
+        [
+          9788,
+          10766,
+          978,
+          581404,
+          581612,
+          10766
+        ],
+        [
+          10766,
+          11744,
+          978,
+          634228,
+          636157,
+          11744
+        ],
+        [
+          11744,
+          12722,
+          978,
+          687052,
+          687072,
+          12722
+        ],
+        [
+          12722,
+          13701,
+          979,
+          739876,
+          739892,
+          13701
+        ],
+        [
+          13701,
+          14679,
+          978,
+          792799,
+          792814,
+          14679
+        ],
+        [
+          14679,
+          15657,
+          978,
+          845660,
+          845675,
+          15657
+        ],
+        [
+          468597,
+          469575,
+          978,
+          25357108,
+          25357123,
+          469575
+        ],
+        [
+          469575,
+          470553,
+          978,
+          25410071,
+          25410085,
+          470553
+        ],
+        [
+          470553,
+          471531,
+          978,
+          25462752,
+          25462766,
+          471531
+        ],
+        [
+          471531,
+          472510,
+          979,
+          25515579,
+          25515783,
+          472510
+        ],
+        [
+          472510,
+          473488,
+          978,
+          25568395,
+          25568594,
+          473488
+        ],
+        [
+          473488,
+          474466,
+          978,
+          25621215,
+          25621476,
+          474466
+        ],
+        [
+          474466,
+          475444,
+          978,
+          25674050,
+          25674250,
+          475444
+        ],
+        [
+          475444,
+          476423,
+          979,
+          25726867,
+          25727170,
+          476423
+        ],
+        [
+          476423,
+          477401,
+          978,
+          25779701,
+          25779923,
+          477401
+        ],
+        [
+          477401,
+          478379,
+          978,
+          25832524,
+          25832757,
+          478379
+        ],
+        [
+          478379,
+          479357,
+          978,
+          25886204,
+          25886234,
+          479357
+        ],
+        [
+          479357,
+          480336,
+          979,
+          25938175,
+          25938190,
+          480336
+        ],
+        [
+          480336,
+          481314,
+          978,
+          25991104,
+          25991118,
+          481314
+        ],
+        [
+          481314,
+          482292,
+          978,
+          26043969,
+          26043983,
+          482292
+        ],
+        [
+          482292,
+          483270,
+          978,
+          26096628,
+          26096642,
+          483270
+        ],
+        [
+          483270,
+          484248,
+          978,
+          26149438,
+          26149599,
+          484248
+        ]
+      ],
+      "raw_sha256": "9e2349515aa82bd5b8ebee955abd54c36dc8976a29814f3353b80fddc3c4ce34"
+    },
+    "AC1": {
+      "log": [
+        "clock=A hz=54000000",
+        "timer 22 19 21 19 32 19 19 22 19 21 19 21 19 19 20 19 19 22 19 19 19 19 19 33 19 19 20 19 19 19 19 20 19 33 19 19 19 19 19 19 19 19 21 19 19 22 19 18 19 22 19 19 34 19 22 18 19 19 19 22 19 19 18 19",
+        "PASS clock=504"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719853 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92161KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719853 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92161KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 42226,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "a6938ea2f6477c1ef79c992968d4d57a",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "ticks": [
+        [
+          0,
+          988,
+          988,
+          53421,
+          53470,
+          988
+        ],
+        [
+          988,
+          1967,
+          979,
+          106252,
+          106272,
+          1967
+        ],
+        [
+          1967,
+          2945,
+          978,
+          159078,
+          159093,
+          2945
+        ],
+        [
+          2945,
+          3923,
+          978,
+          211908,
+          211922,
+          3923
+        ],
+        [
+          3923,
+          4902,
+          979,
+          264735,
+          264750,
+          4902
+        ],
+        [
+          4902,
+          5880,
+          978,
+          317564,
+          317579,
+          5880
+        ],
+        [
+          5880,
+          6858,
+          978,
+          370383,
+          370397,
+          6858
+        ],
+        [
+          6858,
+          7836,
+          978,
+          423203,
+          423220,
+          7836
+        ],
+        [
+          7836,
+          8815,
+          979,
+          476048,
+          476063,
+          8815
+        ],
+        [
+          8815,
+          9793,
+          978,
+          528882,
+          528896,
+          9793
+        ],
+        [
+          9793,
+          10771,
+          978,
+          581695,
+          581709,
+          10771
+        ],
+        [
+          10771,
+          11749,
+          978,
+          634507,
+          634522,
+          11749
+        ],
+        [
+          11749,
+          12727,
+          978,
+          687344,
+          687358,
+          12727
+        ],
+        [
+          12727,
+          13706,
+          979,
+          740161,
+          740176,
+          13706
+        ],
+        [
+          13706,
+          14684,
+          978,
+          792975,
+          792989,
+          14684
+        ],
+        [
+          14684,
+          15662,
+          978,
+          845788,
+          845802,
+          15662
+        ],
+        [
+          469564,
+          470542,
+          978,
+          25409314,
+          25409329,
+          470542
+        ],
+        [
+          470542,
+          471520,
+          978,
+          25462121,
+          25462137,
+          471520
+        ],
+        [
+          471520,
+          472498,
+          978,
+          25514938,
+          25514951,
+          472498
+        ],
+        [
+          472498,
+          473476,
+          978,
+          25567773,
+          25567787,
+          473476
+        ],
+        [
+          473476,
+          474454,
+          978,
+          25620588,
+          25620602,
+          474454
+        ],
+        [
+          474454,
+          475432,
+          978,
+          25673402,
+          25673430,
+          475432
+        ],
+        [
+          475432,
+          476411,
+          979,
+          25726228,
+          25726243,
+          476411
+        ],
+        [
+          476411,
+          477389,
+          978,
+          25779049,
+          25779064,
+          477389
+        ],
+        [
+          477389,
+          478367,
+          978,
+          25831865,
+          25831881,
+          478367
+        ],
+        [
+          478367,
+          479345,
+          978,
+          25884682,
+          25884697,
+          479345
+        ],
+        [
+          479345,
+          480323,
+          978,
+          25937506,
+          25937520,
+          480323
+        ],
+        [
+          480323,
+          481301,
+          978,
+          25990324,
+          25990338,
+          481301
+        ],
+        [
+          481301,
+          482279,
+          978,
+          26043132,
+          26043165,
+          482279
+        ],
+        [
+          482279,
+          483257,
+          978,
+          26095947,
+          26095962,
+          483257
+        ],
+        [
+          483257,
+          484235,
+          978,
+          26148758,
+          26148772,
+          484235
+        ],
+        [
+          484235,
+          485213,
+          978,
+          26201569,
+          26201585,
+          485213
+        ]
+      ],
+      "raw_sha256": "ccb66797a0c9e391f33808b47149340bc34223f7c2c7e7ad5ba6bdc0724fa086"
+    },
+    "BC1": {
+      "log": [
+        "clock=B hz=54000000",
+        "timer 19 20 18 33 19 19 19 19 19 22 20 19 19 20 20 19 19 19 19 21 19 19 19 18 22 19 19 19 19 19 19 19 33 19 19 19 19 19 19 19 19 19 32 19 18 19 19 18 19 19 19 19 19 19 19 22 19 19 19 19 20 19 19 19",
+        "PASS clock=504"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719855 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719855 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "12c0d3abef62fc48d5b788ac11f3cf47",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "ticks": [
+        [
+          0,
+          981,
+          981,
+          53033,
+          53057,
+          981
+        ],
+        [
+          981,
+          1960,
+          979,
+          105869,
+          105886,
+          1960
+        ],
+        [
+          1960,
+          2938,
+          978,
+          158700,
+          158715,
+          2938
+        ],
+        [
+          2938,
+          3916,
+          978,
+          211520,
+          211534,
+          3916
+        ],
+        [
+          3916,
+          4894,
+          978,
+          264355,
+          264370,
+          4894
+        ],
+        [
+          4894,
+          5873,
+          979,
+          317178,
+          317192,
+          5873
+        ],
+        [
+          5873,
+          6851,
+          978,
+          370015,
+          370432,
+          6851
+        ],
+        [
+          6851,
+          7830,
+          979,
+          422862,
+          423703,
+          7830
+        ],
+        [
+          7830,
+          8808,
+          978,
+          475707,
+          476359,
+          8808
+        ],
+        [
+          8808,
+          9787,
+          979,
+          528565,
+          528797,
+          9787
+        ],
+        [
+          9787,
+          10766,
+          979,
+          581408,
+          581423,
+          10766
+        ],
+        [
+          10766,
+          11744,
+          978,
+          634233,
+          634247,
+          11744
+        ],
+        [
+          11744,
+          12722,
+          978,
+          687059,
+          687090,
+          12722
+        ],
+        [
+          12722,
+          13701,
+          979,
+          739883,
+          740043,
+          13701
+        ],
+        [
+          13701,
+          14679,
+          978,
+          792707,
+          792733,
+          14679
+        ],
+        [
+          14679,
+          15657,
+          978,
+          845522,
+          845542,
+          15657
+        ],
+        [
+          467626,
+          468604,
+          978,
+          25304702,
+          25304879,
+          468604
+        ],
+        [
+          468604,
+          469583,
+          979,
+          25357520,
+          25357691,
+          469583
+        ],
+        [
+          469583,
+          470561,
+          978,
+          25410340,
+          25410510,
+          470561
+        ],
+        [
+          470561,
+          471539,
+          978,
+          25463164,
+          25463342,
+          471539
+        ],
+        [
+          471539,
+          472517,
+          978,
+          25515986,
+          25516329,
+          472517
+        ],
+        [
+          472517,
+          473496,
+          979,
+          25568807,
+          25569736,
+          473496
+        ],
+        [
+          473496,
+          474474,
+          978,
+          25621640,
+          25621656,
+          474474
+        ],
+        [
+          474474,
+          475452,
+          978,
+          25674468,
+          25674486,
+          475452
+        ],
+        [
+          475452,
+          476430,
+          978,
+          25727293,
+          25727398,
+          476430
+        ],
+        [
+          476430,
+          477409,
+          979,
+          25780097,
+          25780247,
+          477409
+        ],
+        [
+          477409,
+          478387,
+          978,
+          25832922,
+          25832937,
+          478387
+        ],
+        [
+          478387,
+          479365,
+          978,
+          25885725,
+          25885948,
+          479365
+        ],
+        [
+          479365,
+          480343,
+          978,
+          25938571,
+          25938599,
+          480343
+        ],
+        [
+          480343,
+          481321,
+          978,
+          25991382,
+          25991506,
+          481321
+        ],
+        [
+          481321,
+          482299,
+          978,
+          26044205,
+          26044354,
+          482299
+        ],
+        [
+          482299,
+          483277,
+          978,
+          26097026,
+          26097041,
+          483277
+        ]
+      ],
+      "raw_sha256": "89323eed2954788a79a8c1ef9a1a551aad5024131e0eda2302a6002cb5665732"
+    },
+    "BC0": {
+      "log": [
+        "clock=B hz=54000000",
+        "timer 35 19 19 21 19 19 19 21 19 19 19 19 19 21 19 19 19 19 19 34 19 19 19 19 19 19 19 19 19 33 19 19 19 19 18 19 19 19 19 35 21 19 19 19 22 19 19 19 22 20 19 19 19 19 21 19 19 19 36 20 19 19 19 18",
+        "PASS clock=504"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719857 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719857 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91734KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 42226,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "a091a4e111e1cc1a6e0673e93c547d0a",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "ticks": [
+        [
+          0,
+          985,
+          985,
+          53220,
+          53235,
+          985
+        ],
+        [
+          985,
+          1963,
+          978,
+          106056,
+          106070,
+          1963
+        ],
+        [
+          1963,
+          2941,
+          978,
+          158885,
+          158900,
+          2941
+        ],
+        [
+          2941,
+          3920,
+          979,
+          211707,
+          212112,
+          3920
+        ],
+        [
+          3920,
+          4898,
+          978,
+          264549,
+          264878,
+          4898
+        ],
+        [
+          4898,
+          5876,
+          978,
+          317374,
+          317695,
+          5876
+        ],
+        [
+          5876,
+          6855,
+          979,
+          370209,
+          370459,
+          6855
+        ],
+        [
+          6855,
+          7833,
+          978,
+          423035,
+          423243,
+          7833
+        ],
+        [
+          7833,
+          8811,
+          978,
+          475858,
+          478118,
+          8811
+        ],
+        [
+          8811,
+          9790,
+          979,
+          528699,
+          530015,
+          9790
+        ],
+        [
+          9790,
+          10769,
+          979,
+          581567,
+          581593,
+          10769
+        ],
+        [
+          10769,
+          11747,
+          978,
+          634400,
+          634432,
+          11747
+        ],
+        [
+          11747,
+          12725,
+          978,
+          687226,
+          687240,
+          12725
+        ],
+        [
+          12725,
+          13704,
+          979,
+          740035,
+          740237,
+          13704
+        ],
+        [
+          13704,
+          14682,
+          978,
+          792869,
+          792887,
+          14682
+        ],
+        [
+          14682,
+          15660,
+          978,
+          845871,
+          845886,
+          15660
+        ],
+        [
+          467631,
+          468609,
+          978,
+          25304949,
+          25304964,
+          468609
+        ],
+        [
+          468609,
+          469587,
+          978,
+          25357774,
+          25357788,
+          469587
+        ],
+        [
+          469587,
+          470566,
+          979,
+          25410589,
+          25410618,
+          470566
+        ],
+        [
+          470566,
+          471544,
+          978,
+          25463400,
+          25463507,
+          471544
+        ],
+        [
+          471544,
+          472522,
+          978,
+          25516203,
+          25516326,
+          472522
+        ],
+        [
+          472522,
+          473500,
+          978,
+          25569015,
+          25569209,
+          473500
+        ],
+        [
+          473500,
+          474478,
+          978,
+          25621840,
+          25621855,
+          474478
+        ],
+        [
+          474478,
+          475456,
+          978,
+          25674663,
+          25674678,
+          475456
+        ],
+        [
+          475456,
+          476434,
+          978,
+          25727479,
+          25727495,
+          476434
+        ],
+        [
+          476434,
+          477412,
+          978,
+          25780410,
+          25780425,
+          477412
+        ],
+        [
+          477412,
+          478390,
+          978,
+          25833256,
+          25833271,
+          478390
+        ],
+        [
+          478390,
+          479368,
+          978,
+          25885938,
+          25885954,
+          479368
+        ],
+        [
+          479368,
+          480347,
+          979,
+          25938759,
+          25939033,
+          480347
+        ],
+        [
+          480347,
+          481325,
+          978,
+          25991585,
+          25991878,
+          481325
+        ],
+        [
+          481325,
+          482303,
+          978,
+          26044408,
+          26044712,
+          482303
+        ],
+        [
+          482303,
+          483281,
+          978,
+          26097245,
+          26097259,
+          483281
+        ]
+      ],
+      "raw_sha256": "7ab5b6f6a6b1613e9159af951d8ba6fac2027d0e652cbb03391e4604934475bf"
+    },
+    "CC0": {
+      "log": [
+        "clock=C hz=54000000",
+        "timer 22 19 19 19 22 18 20 19 21 21 21 19 26 20 19 21 21 18 33 18 19 19 19 19 20 19 19 19 19 21 19 19 19 21 21 19 18 20 20 19 19 19 19 22 19 18 19 36 21 21 19 19 20 22 19 19 19 19 19 19 19 19 19 18",
+        "PASS clock=504"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719859 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91733KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 41127,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719859 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91733KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "19fa449f4c9ba061620b1a26404ee404",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "ticks": [
+        [
+          0,
+          988,
+          988,
+          53395,
+          53413,
+          988
+        ],
+        [
+          988,
+          1966,
+          978,
+          106232,
+          106247,
+          1966
+        ],
+        [
+          1966,
+          2945,
+          979,
+          159094,
+          159108,
+          2945
+        ],
+        [
+          2945,
+          3923,
+          978,
+          211916,
+          211932,
+          3923
+        ],
+        [
+          3923,
+          4902,
+          979,
+          264745,
+          264760,
+          4902
+        ],
+        [
+          4902,
+          5880,
+          978,
+          317568,
+          317586,
+          5880
+        ],
+        [
+          5880,
+          6858,
+          978,
+          370397,
+          370417,
+          6858
+        ],
+        [
+          6858,
+          7836,
+          978,
+          423219,
+          423232,
+          7836
+        ],
+        [
+          7836,
+          8815,
+          979,
+          476049,
+          476331,
+          8815
+        ],
+        [
+          8815,
+          9793,
+          978,
+          528889,
+          530278,
+          9793
+        ],
+        [
+          9793,
+          10772,
+          979,
+          581738,
+          581753,
+          10772
+        ],
+        [
+          10772,
+          11751,
+          979,
+          634582,
+          634611,
+          11751
+        ],
+        [
+          11751,
+          12729,
+          978,
+          687411,
+          687426,
+          12729
+        ],
+        [
+          12729,
+          13707,
+          978,
+          740231,
+          740246,
+          13707
+        ],
+        [
+          13707,
+          14685,
+          978,
+          793051,
+          793066,
+          14685
+        ],
+        [
+          14685,
+          15664,
+          979,
+          845887,
+          845901,
+          15664
+        ],
+        [
+          469568,
+          470546,
+          978,
+          25409540,
+          25409554,
+          470546
+        ],
+        [
+          470546,
+          471524,
+          978,
+          25462347,
+          25462362,
+          471524
+        ],
+        [
+          471524,
+          472502,
+          978,
+          25515162,
+          25515176,
+          472502
+        ],
+        [
+          472502,
+          473480,
+          978,
+          25567978,
+          25567992,
+          473480
+        ],
+        [
+          473480,
+          474458,
+          978,
+          25620790,
+          25620804,
+          474458
+        ],
+        [
+          474458,
+          475436,
+          978,
+          25673598,
+          25673616,
+          475436
+        ],
+        [
+          475436,
+          476414,
+          978,
+          25726411,
+          25726425,
+          476414
+        ],
+        [
+          476414,
+          477393,
+          979,
+          25779244,
+          25779259,
+          477393
+        ],
+        [
+          477393,
+          478371,
+          978,
+          25832072,
+          25832087,
+          478371
+        ],
+        [
+          478371,
+          479349,
+          978,
+          25884891,
+          25884905,
+          479349
+        ],
+        [
+          479349,
+          480327,
+          978,
+          25937711,
+          25937726,
+          480327
+        ],
+        [
+          480327,
+          481305,
+          978,
+          25990537,
+          25990812,
+          481305
+        ],
+        [
+          481305,
+          482284,
+          979,
+          26043383,
+          26044103,
+          482284
+        ],
+        [
+          482284,
+          483262,
+          978,
+          26096213,
+          26096510,
+          483262
+        ],
+        [
+          483262,
+          484241,
+          979,
+          26149049,
+          26149417,
+          484241
+        ],
+        [
+          484241,
+          485219,
+          978,
+          26201878,
+          26201892,
+          485219
+        ]
+      ],
+      "raw_sha256": "7955650a0dd6712cfd512c50936c523cd26909ee93fedfb4d5f7ba638840c925"
+    },
+    "CC1": {
+      "log": [
+        "clock=C hz=54000000",
+        "timer 19 20 37 20 19 18 19 19 19 19 20 33 20 19 19 19 19 19 19 19 19 34 19 19 19 19 19 19 19 21 19 32 19 21 19 20 18 19 19 21 19 19 19 19 22 19 19 19 19 22 34 19 19 18 19 19 19 19 20 19 19 19 19 19",
+        "PASS clock=504"
+      ],
+      "before": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719861 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91733KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "after": {
+        "stat": [
+          "cl_program 643 avg 241us",
+          "cl_dispatch 637411 avg 1060us",
+          "cl_free 637 avg 125us",
+          "cl_finish 15 avg 0us",
+          "v3d dispatch 719861 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91733KB full 0 skip 0 | post span 92160KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+        ],
+        "cpu": {
+          "clocks": {
+            "arm": {
+              "current_hz": 2400000000,
+              "max_hz": 2400000000,
+              "measured_available": false
+            },
+            "core": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            },
+            "v3d": {
+              "current_hz": 1150000000,
+              "max_hz": 1150000000,
+              "measured_available": false
+            }
+          },
+          "temperature_mc": 40577,
+          "throttled_flags": 0
+        }
+      },
+      "md5": "7508455cdd2ca2838c86621761520325",
+      "common": true,
+      "page": 0,
+      "window": 712,
+      "ticks": [
+        [
+          0,
+          980,
+          980,
+          52998,
+          53014,
+          980
+        ],
+        [
+          980,
+          1959,
+          979,
+          105818,
+          105834,
+          1959
+        ],
+        [
+          1959,
+          2937,
+          978,
+          158773,
+          158786,
+          2937
+        ],
+        [
+          2937,
+          3915,
+          978,
+          211473,
+          211639,
+          3915
+        ],
+        [
+          3915,
+          4893,
+          978,
+          264301,
+          264315,
+          4893
+        ],
+        [
+          4893,
+          5872,
+          979,
+          317161,
+          317335,
+          5872
+        ],
+        [
+          5872,
+          6851,
+          979,
+          369984,
+          372352,
+          6851
+        ],
+        [
+          6851,
+          7830,
+          979,
+          422848,
+          422891,
+          7830
+        ],
+        [
+          7830,
+          8808,
+          978,
+          475673,
+          475688,
+          8808
+        ],
+        [
+          8808,
+          9786,
+          978,
+          528504,
+          528518,
+          9786
+        ],
+        [
+          9786,
+          10764,
+          978,
+          581330,
+          581344,
+          10764
+        ],
+        [
+          10764,
+          11743,
+          979,
+          634151,
+          634167,
+          11743
+        ],
+        [
+          11743,
+          12721,
+          978,
+          687069,
+          687085,
+          12721
+        ],
+        [
+          12721,
+          13699,
+          978,
+          739914,
+          739929,
+          13699
+        ],
+        [
+          13699,
+          14677,
+          978,
+          792616,
+          792768,
+          14677
+        ],
+        [
+          14677,
+          15656,
+          979,
+          845453,
+          845557,
+          15656
+        ],
+        [
+          469585,
+          470563,
+          978,
+          25410471,
+          25410485,
+          470563
+        ],
+        [
+          470563,
+          471541,
+          978,
+          25463382,
+          25463397,
+          471541
+        ],
+        [
+          471541,
+          472519,
+          978,
+          25516196,
+          25516229,
+          472519
+        ],
+        [
+          472519,
+          473497,
+          978,
+          25569013,
+          25569027,
+          473497
+        ],
+        [
+          473497,
+          474476,
+          979,
+          25621826,
+          25621855,
+          474476
+        ],
+        [
+          474476,
+          475454,
+          978,
+          25674641,
+          25674656,
+          475454
+        ],
+        [
+          475454,
+          476432,
+          978,
+          25727541,
+          25727555,
+          476432
+        ],
+        [
+          476432,
+          477410,
+          978,
+          25780186,
+          25780402,
+          477410
+        ],
+        [
+          477410,
+          478388,
+          978,
+          25833012,
+          25833277,
+          478388
+        ],
+        [
+          478388,
+          479367,
+          979,
+          25885844,
+          25886013,
+          479367
+        ],
+        [
+          479367,
+          480345,
+          978,
+          25938667,
+          25939217,
+          480345
+        ],
+        [
+          480345,
+          481323,
+          978,
+          25991495,
+          25992131,
+          481323
+        ],
+        [
+          481323,
+          482301,
+          978,
+          26044328,
+          26044345,
+          482301
+        ],
+        [
+          482301,
+          483280,
+          979,
+          26097169,
+          26097184,
+          483280
+        ],
+        [
+          483280,
+          484258,
+          978,
+          26150000,
+          26150104,
+          484258
+        ],
+        [
+          484258,
+          485236,
+          978,
+          26202908,
+          26202922,
+          485236
+        ]
+      ],
+      "raw_sha256": "60049244e1d8a7494c00bf9d0310826109b45a6dfa26959d39d680221ea00fcf"
+    }
+  },
+  "plan_sha256": "741bea4cc15ffffb7c9bf1df3936f03b7e14097534dfadc2c33a5ff8c412375f",
+  "files": {
+    "p41.v3d": {
+      "sha256": "bd3f002f14a0cafb4894ba713c37b4ff2ee0a495fa9ba161934ca8c82ebbcc06",
+      "md5": "47fa46787ddee5d956e7875f66db1319"
+    },
+    "payload": {
+      "sha256": "18ec23e5066a2bb4ddf8349608451aa8794c6deec11db0977e8edc8ffa8ac640",
+      "md5": "017355a5b211126208aae30dfb3d1bce"
+    },
+    "plan.h": {
+      "sha256": "3a80e132937e55ebb4eaa0970cf03b891c22ecc38e95a036a49c793d288b1be9",
+      "md5": "3cd48340269200b661b8ed7e5e032133"
+    },
+    "delay.h": {
+      "sha256": "af715f45c0c778279c00c49b3e2e0617c9b75c2262c016c8ee4754e01290696a",
+      "md5": "d4cf121aeada66961beec1d2af10d0d4"
+    },
+    "client.h": {
+      "sha256": "3cf714617a12b5e3353fb95f9382e4dde50648d1e1b189f2cf3c923099cf1ec3",
+      "md5": "ae79936d125379211415559f10e6ae1d"
+    },
+    "run": {
+      "sha256": "e2662d9bc3f72c826abdcd56b5e6ff9359be36b9a2212a0ba7dc82fcce48d4f8",
+      "md5": "b2998bc545dce57241f39685c6878fd9"
+    }
+  },
+  "source": {
+    "run.c": "881a06973614fd19a68a7ee8a2053d5b81af91099f910741a488fe7b22972892",
+    "observe.h": "11171f5faf8f65774685db1054be6a11b2763bdd26e7e15bc7dc61dbe5ab1208",
+    "prepare.py": "240b024ee7a0f7e333cd58febbd4235b2422e2b3a73141b87f0f31d30ec665fc",
+    "design.json": "c5a0fa4240827e0778fc00c3fc44fa2fd98b5befc9603ebbf9be8ee8a155274c",
+    "criteria.json": "52a5c8e19ea5d6f9ea5b6e527e41aa37d3cf84aa604c242d36f756f42714dcf5",
+    "criteria2.json": "d84eab85d39559822d70ab28a0a370ab1dd00710a4aba1242e1b6d2db5d4d266"
+  }
+}

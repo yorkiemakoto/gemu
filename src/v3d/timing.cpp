@@ -113,6 +113,53 @@ SyncEstimate SyncCalibration::estimate(const gemu_timing_stats &s, uint32_t wave
     return e;
 }
 
+bool EntryClock::supports(const SyncCalibration &c) {
+    return c.train_sha256 == "482777bb5bcd09d513644f32318954cb09ab5e76a4f0934dcc43a77dec178bfd" &&
+        c.reference_ns == 17950 && c.reference_ps == 617 && c.fixed_ns == 15807 &&
+        c.cap == 1 && c.dependency == 1 && c.compute_ps == 1770 && c.memory_ps == 197 &&
+        !c.transaction_ps && !c.byte_ps;
+}
+
+uint32_t EntryClock::age_ticks() const {
+    // ns is the interpolated clock between two counter reads. Allow two
+    // nanoseconds of truncation. Check bounds before scaling untrusted ns.
+    if (hz != 54000000 || common != 1 || u1_us != u2_us || !tick_us || tick_us >= 1000000 ||
+        cnt1 > cnt2 || cnt2 > start || 54ull*u2_us > cnt1 ||
+        ns > (1000ull*cnt2 + 108)/54 || 54*ns + 108 < 1000ull*cnt1)
+        reject("invalid or unstable Pi 5 entry clock");
+    return start - 54*u2_us;
+}
+
+double EntryClock::estimate(const SyncCalibration &c, const gemu_timing_stats &s, uint32_t waves) const {
+    if (!supports(c)) reject("entry phase requires frozen P4.1 calibration");
+    if (!waves || !s.issue_cycles) reject("expected completed timing sample");
+    const uint64_t age = age_ticks();
+    auto remaining = s.cycles;
+    for (auto count : {s.issue_cycles, s.stall_dependency, s.stall_pipeline, s.stall_memory,
+                       s.stall_barrier, s.stall_drain}) {
+        if (count > remaining) reject("inconsistent timing counters");
+        remaining -= count;
+    }
+    if (remaining) reject("inconsistent timing counters");
+
+    // Compare in integer ps. Rounding a floating sum at either boundary can
+    // move the prediction by a whole tick. 54 ticks/us times scale 1/2 = 27.
+    constexpr uint64_t ps = 1'000'000;
+    const auto limit = (UINT64_MAX - age*ps) / 27;
+    uint64_t call = 1000ull*c.fixed_ns;
+    auto add = [&](uint64_t count, uint32_t cost) {
+        if (count > (limit-call)/cost) reject("phase estimate overflow");
+        call += count*cost;
+    };
+    add(s.cycles - s.stall_memory, c.compute_ps);
+    add(s.stall_memory, c.memory_ps);
+    if (call < threshold_us*ps) return double(call) / ps;
+    const uint64_t num = age*ps + 27*call;
+    const uint64_t den = 54*ps*tick_us;
+    const auto periods = num/den + (num%den != 0);
+    return double(periods*54*tick_us - age) / 54;
+}
+
 Timing::Timing(const gemu_timing_config &config) : model(std::make_unique<Timeline>(config)) {}
 Timing::~Timing() = default;
 void Timing::reset() { model->reset(); }

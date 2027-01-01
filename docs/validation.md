@@ -12,10 +12,10 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | Build | Included inputs | With both EwokOS images | Both images + KUDA + waves |
 | --- | ---: | ---: | ---: |
-| Release | 127/127 | 166/166 | 172/172 |
-| Debug + ASan/UBSan | 127/127 | 166/166 | 172/172 |
+| Release | 128/128 | 167/167 | 173/173 |
+| Debug + ASan/UBSan | 128/128 | 167/167 | 173/173 |
 
-[CTest](../tests/CMakeLists.txt) includes seven [P3 checks](v3d-p3.md) and six [timing checks](v3d-p4.md) in the default build. The optional images add 26 and 13 tests respectively. Counts include Python 3.8+ tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
+[CTest](../tests/CMakeLists.txt) includes seven [P3 checks](v3d-p3.md) and seven [timing checks](v3d-p4.md) in the default build. The optional images add 26 and 13 tests respectively. Counts include Python 3.8+ tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
 
 The [KUDA build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
 
@@ -75,6 +75,7 @@ ctest --test-dir build-extra-san --output-on-failure
 | Tests | What they establish |
 | --- | --- |
 | [`cli.timing_sync`](../tests/sync.py) | Output and P4 invariance, malformed coefficients, known slopes and training separation for [Pi 5 call estimates](v3d-p41.md) |
+| [`v3d.timing_stages`](../tests/stages.py) | [Pi 5 clock and stage estimates](v3d-p42.md), rejected samples, frozen split, observation bounds and P4.1 compatibility |
 | [`v3d.timing`](../tests/timing.cpp) · [`cli.timing`](../tests/timing.py) · [`abi.timing`](../examples/p3/lanes.c) · [`v3d.mmio.timing / packets`](../tests/mmio.cpp) | Hand counts, independent LRU, contention, timing invariance across budgets, DMA ordering and reset. [P2.5 archives](../examples/p4/compare.py) are also checked by `kuda.batch`. |
 | [`abi.mmio`](../examples/p3/lanes.c) · [`v3d.mmio.*`](../tests/mmio.cpp) | External page tables, noncontiguous DMA, identical resubmissions, reset, faults, independent IRQ events, 1,003 results and 21 guards against Pi and CPU |
 | [`v3d.profile`](../tests/profile.py) · [`cli.batch_policy` and `kuda.batch`](../tests/batch.py) | Hand counts, independent reuse stack, trace equivalence, masks, atomic accounting, guarded tolerances, ticket permutations, stale records and the last writer at the first difference |

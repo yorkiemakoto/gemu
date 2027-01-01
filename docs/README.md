@@ -22,6 +22,7 @@ Start with the [bundled reduction](../README.md) to check your build. Run comman
 | Which addresses repeat? | [`--profile` and `--events`](v3d-p25.md#profile-without-the-sdk) | Logical instructions, lane activity and memory reuse under a chosen schedule |
 | How does a cache setting change the result? | [`--timing`](v3d-p4.md) | Uncalibrated model cycles, traffic and stalls |
 | How long might a synchronous Pi 5 call take? | [`--timing-sync`](v3d-p41.md) | An optional estimate from Pi 5 measurements, with held-out errors |
+| Where does that time go? | [Pi 5 phase measurements](v3d-p42.md) | Sampled status intervals, return timing, clock controls and independent estimates |
 | What did the board timer measure? | [Pi 5 Q6_K samples](v3d-p25.md#measurements-and-limits) · [Comparison limits](v3d-p4.md#independent-checks-and-recorded-samples) | Historical synchronous G2D calls including IPC and waiting |
 
 ## Choose an integration path

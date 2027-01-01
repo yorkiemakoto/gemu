@@ -1,0 +1,114 @@
+--- a/run.c
++++ b/run.c
+@@ -113,14 +112,0 @@
+-enum { QUIET = 16 };
+-static struct window idle[QUIET];
+-static int negative(void) {
+-    for (unsigned i=0; i<QUIET; ++i) {
+-        CHECK(enter(i));
+-        if (i%2) CHECK(usleep(500));
+-        else CHECK(spin(500));
+-        CHECK(leave(i));
+-        idle[i] = windows[i];
+-        memset(windows+i, 0, sizeof(windows[i]));
+-    }
+-    return 0;
+-}
+-
+@@ -139 +124,0 @@
+-    if (mode == 'T') CHECK(negative());
+@@ -146 +131 @@
+-        unsigned n = mode == 'T' ? 5 : COUNT(blocks[index]);
++        unsigned n = mode == 'T' ? 3 : COUNT(blocks[index]);
+@@ -149 +134 @@
+-                unsigned id = mode == 'T' ? (unsigned[]){0, 6, 72, 8, 7}[i] : blocks[index][i][0];
++                unsigned id = mode == 'T' ? (unsigned[]){0, 6, 72}[i] : blocks[index][i][0];
+@@ -166 +150,0 @@
+-    if (path[1] == 'T') REQUIRE(fwrite(idle, sizeof(idle[0]), QUIET, out) == QUIET);
+@@ -183 +166,0 @@
+-    REQUIRE(key[1] != 'T' || !strcmp(key, "CT1"));
+@@ -186,0 +170 @@
++    REQUIRE(!strcmp(key,"BT1"));
+@@ -213,0 +198,8 @@
++    for(unsigned i=0;i<24;++i){
++        printf("events %u",i);
++        for(unsigned j=0;j<24;++j){
++            struct snapshot *s=&history[i][j];
++            if(s->at) printf(" %d/%x/%x/%x/%x",(int)(s->at-samples[i].offset),s->status,s->latch,s->clean,s->four);
++        }
++        printf("\n");
++    }
+--- a/observe.h
++++ b/observe.h
+@@ -8,4 +7,0 @@
+-/* Each change retains the previous level's final read and this level's first.
+-   A later read of the same value extends only its last bracket. */
+-struct level { uint32_t value, first_a, first_b, last_a, last_b; };
+-struct signal { uint32_t count; struct level levels[10]; };
+@@ -15,3 +11,5 @@
+-    uint32_t initial, final, stale, residual, cfg4, identity, same;
+-    uint32_t polls, max_gap, overflow;
+-    struct signal status, latch, l2;
++    uint32_t initial, final, stale, residual, retired, identity, same;
++    uint32_t polls, max_gap, gaps, idle_before, busy_before, busy_after;
++    uint32_t first_status, last_status, last_before, done_after, done_status;
++    uint32_t latch_before, latch_after, last_latch_before, clear_after;
++    uint32_t clean_before, clean_after, clean_idle_after;
+@@ -51,12 +49,2 @@
+-static int record(struct signal *s, uint32_t value, uint32_t a, uint32_t b) {
+-    if (!s->count || value != s->levels[s->count-1].value) {
+-        if (s->count >= COUNT(s->levels)) return -1;
+-        s->levels[s->count++] = (struct level){value,a,b,a,b};
+-    } else {
+-        struct level *p = &s->levels[s->count-1];
+-        p->last_a = a;
+-        p->last_b = b;
+-    }
+-    return 0;
+-}
+-
++struct snapshot {uint32_t at, status, latch, clean, four;};
++static struct snapshot history[24][24];
+@@ -64,25 +52,6 @@
+-    uint32_t last = stamp();
+-    uint32_t stop = last + 5400000u;
+-    code = uniform = 0;
+-    while (__atomic_load_n(&command, __ATOMIC_ACQUIRE) == ticket) {
+-        uint32_t a = stamp();
+-        if (a >= stop || w->polls >= 1000000) {
+-            w->overflow |= 1;
+-            break;
+-        }
+-        ++w->polls;
+-        uint32_t status = read_status();
+-        uint32_t b = stamp();
+-        uint32_t latch = read_int() & 64u;
+-        uint32_t c = stamp();
+-        uint32_t l2 = read_l2() & 263u;
+-        uint32_t d = stamp();
+-        if (record(&w->status, status, a, b)) w->overflow |= 2;
+-        if (record(&w->latch, latch, b, c)) w->overflow |= 4;
+-        if (record(&w->l2, l2, c, d)) w->overflow |= 8;
+-        if (!code && (status & 0x400u)) {
+-            code = read_cfg5();
+-            uniform = read_cfg6();
+-        }
+-        if (d-last > w->max_gap) w->max_gap = d-last;
+-        last = d;
++    unsigned n=0;
++    while (__atomic_load_n(&command, __ATOMIC_ACQUIRE) == ticket && ++w->polls<1000000) {
++        struct snapshot state={stamp(),read_status(),read_int()&64u,read_l2()&263u,read_cfg4()};
++        struct snapshot *p=history[ticket-1];
++        if(!n || memcmp(&state.status, &p[n-1].status,16)) p[n++]=state;
++        if (n==24) break;
+@@ -91 +59,0 @@
+-
+@@ -141 +109 @@
+-        w->initial = read_status();
++        w->initial = read_status() & 4095u;
+@@ -156 +124 @@
+-    w->cfg4 = read_cfg4();
++    w->retired = read_cfg4() == UINT32_MAX;
+@@ -158 +126 @@
+-    w->final = read_status();
++    w->final = read_status() & 4095u;

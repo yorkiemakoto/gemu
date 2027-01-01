@@ -1,0 +1,23 @@
+{
+  "version": "gemu-p42-observation-v1",
+  "plan_sha256": "741bea4cc15ffffb7c9bf1df3936f03b7e14097534dfadc2c33a5ff8c412375f",
+  "sync_sha256": "fba21a92f29a5c216d25fd3dee890ffd11e60fc9af2ea1af188e317fc1db4231",
+  "fit": "P4.1 train IDs only, instrumented steady rounds after warmup",
+  "exclude": "All controls, interval blocks, warmups and holdout IDs",
+  "features": ["cycles", "issue_cycles", "transactions"],
+  "wave_caps": [1, 2, 4, 8, 16, 32],
+  "replay": "forward8, default P4, keep_cache=1, repetition 2",
+  "paired_observations": "First busy read end and first completion read end in the same successful call",
+  "case_min_samples": 3,
+  "case_min_fraction": 0.5,
+  "min_train_families": 3,
+  "outer_stages": "Training median of case medians on either side of the paired observations",
+  "middle_stage": "Case medians, constant median or nonnegative intercept plus one feature divided by min(waves, cap), least squared relative error",
+  "selection": "Leave one training family out, pooled MAPE, require positive slopes across all folds, prefer lower cap then feature list order within tolerance",
+  "tie_pp": 0.5,
+  "min_gain_over_constant_pp": 1.0,
+  "controls": "Frozen P4.1, training median, probe off on matching workloads",
+  "diagnostic_delays_us": [0, 100, 250, 400, 600, 750, 1000],
+  "period_us": 978,
+  "window_us": 10
+}

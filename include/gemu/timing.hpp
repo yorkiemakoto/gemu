@@ -24,6 +24,20 @@ struct SyncCalibration {
     SyncEstimate estimate(const gemu_timing_stats &, uint32_t waves) const;
 };
 
+// Pi 5 entry clock paired outside the synchronous call. All timestamps use
+// one origin. Supply the second forward repetition with default P4 + keep_cache.
+struct EntryClock {
+    uint32_t hz{}, common{}, u1_us{}, cnt1{};
+    uint64_t ns{};
+    uint32_t tick_us{}, cnt2{}, u2_us{}, start{};
+
+    static constexpr unsigned threshold_us = 150;
+    static constexpr double scale = 0.5;
+    static bool supports(const SyncCalibration &);
+    uint32_t age_ticks() const;
+    double estimate(const SyncCalibration &, const gemu_timing_stats &, uint32_t waves) const;
+};
+
 // Serialize calls. Tags may persist across jobs at the same GPU VAs.
 // No data is cached. Failed jobs discard their timing state.
 class Timing {

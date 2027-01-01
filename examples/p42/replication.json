@@ -1,0 +1,14 @@
+{
+  "purpose": "External validation only, no fit or selection",
+  "protocol": "phase-protocol.json",
+  "phase_protocol_sha256": "2d06f7517d001c54d1445a1a92bd51b1cd2739ab1cebcf6cb6d1575414aca386",
+  "strict_sha256": "58bcd2ae88362ca0995362e168bb80bed9c01e954da05d87f94ac13be0691ee1",
+  "extended_sha256": "0a53a8bdc360f3101cc5ea805d74b9f5d1615a835dbf312043d386d3d38c352e",
+  "original_strict_score_sha256": "d85bf4519cc7d58a06669d456f14d4312b10ba05aaaedd414933e0e6dcf7f7f4",
+  "original_extended_score_sha256": "cc4d18ab4e8b1aee14b638889230058800500285be2067494f1f217fc5f8b0af",
+  "phase": {"threshold_us": 150, "scale": 0.5},
+  "entry": "54 MHz, common counter origin, u1=u2, positive previous tick_us, cnt1<=cnt2<=start, ns within [cnt1/54,cnt2/54] us plus 2 ns tolerance, nonnegative age",
+  "population": "All original 75 cases, same 60/15 split for reporting only. A/B/C x 21 steady rounds. Exclude pilots and rounds -1,0. Count all missed or unstable readings.",
+  "primary": "Holdout mean over IDs of within-ID mean absolute errors per call, pre-read only and P4.1 on identical eligible rows. Report all shifts against contemporaneous control and original S0/S1 without imputing phase for unprobed calls.",
+  "secondary": "Per-ID counts, actual and predicted medians, signed errors, median, p90 and worst APE, and case median MAE on each split"
+}

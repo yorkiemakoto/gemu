@@ -1,0 +1,128 @@
+--- a/run.c
++++ b/run.c
+@@ -113,14 +112,0 @@
+-enum { QUIET = 16 };
+-static struct window idle[QUIET];
+-static int negative(void) {
+-    for (unsigned i=0; i<QUIET; ++i) {
+-        CHECK(enter(i));
+-        if (i%2) CHECK(usleep(500));
+-        else CHECK(spin(500));
+-        CHECK(leave(i));
+-        idle[i] = windows[i];
+-        memset(windows+i, 0, sizeof(windows[i]));
+-    }
+-    return 0;
+-}
+-
+@@ -139 +124,0 @@
+-    if (mode == 'T') CHECK(negative());
+@@ -146 +131 @@
+-        unsigned n = mode == 'T' ? 5 : COUNT(blocks[index]);
++        unsigned n = mode == 'T' ? 3 : COUNT(blocks[index]);
+@@ -149 +134 @@
+-                unsigned id = mode == 'T' ? (unsigned[]){0, 6, 72, 8, 7}[i] : blocks[index][i][0];
++                unsigned id = mode == 'T' ? (unsigned[]){0, 6, 72}[i] : blocks[index][i][0];
+@@ -166 +150,0 @@
+-    if (path[1] == 'T') REQUIRE(fwrite(idle, sizeof(idle[0]), QUIET, out) == QUIET);
+@@ -183 +166,0 @@
+-    REQUIRE(key[1] != 'T' || !strcmp(key, "CT1"));
+--- a/observe.h
++++ b/observe.h
+@@ -8,4 +7,0 @@
+-/* Each change retains the previous level's final read and this level's first.
+-   A later read of the same value extends only its last bracket. */
+-struct level { uint32_t value, first_a, first_b, last_a, last_b; };
+-struct signal { uint32_t count; struct level levels[10]; };
+@@ -15,3 +11,5 @@
+-    uint32_t initial, final, stale, residual, cfg4, identity, same;
+-    uint32_t polls, max_gap, overflow;
+-    struct signal status, latch, l2;
++    uint32_t initial, final, stale, residual, retired, identity, same;
++    uint32_t polls, max_gap, gaps, idle_before, busy_before, busy_after;
++    uint32_t first_status, last_status, last_before, done_after, done_status;
++    uint32_t latch_before, latch_after, last_latch_before, clear_after;
++    uint32_t clean_before, clean_after, clean_idle_after;
+@@ -51,12 +48,0 @@
+-static int record(struct signal *s, uint32_t value, uint32_t a, uint32_t b) {
+-    if (!s->count || value != s->levels[s->count-1].value) {
+-        if (s->count >= COUNT(s->levels)) return -1;
+-        s->levels[s->count++] = (struct level){value,a,b,a,b};
+-    } else {
+-        struct level *p = &s->levels[s->count-1];
+-        p->last_a = a;
+-        p->last_b = b;
+-    }
+-    return 0;
+-}
+-
+@@ -65 +51 @@
+-    uint32_t stop = last + 5400000u;
++    uint32_t stop = last + 5400000u;  /* 100 ms. Do not spin on a stalled call. */
+@@ -70 +56 @@
+-            w->overflow |= 1;
++            w->gaps |= 1;
+@@ -74,12 +60,35 @@
+-        uint32_t status = read_status();
+-        uint32_t b = stamp();
+-        uint32_t latch = read_int() & 64u;
+-        uint32_t c = stamp();
+-        uint32_t l2 = read_l2() & 263u;
+-        uint32_t d = stamp();
+-        if (record(&w->status, status, a, b)) w->overflow |= 2;
+-        if (record(&w->latch, latch, b, c)) w->overflow |= 4;
+-        if (record(&w->l2, l2, c, d)) w->overflow |= 8;
+-        if (!code && (status & 0x400u)) {
+-            code = read_cfg5();
+-            uniform = read_cfg6();
++        if (!w->done_after) {
++            uint32_t s = read_status() & 4095u;
++            uint32_t b = stamp();
++            if (s & 15u) {
++                if (!w->busy_after) {
++                    w->busy_before = a;
++                    w->busy_after = b;
++                    w->first_status = s;
++                    code = read_cfg5();
++                    uniform = read_cfg6();
++                }
++                w->last_before = a;
++                w->last_status = s;
++            } else if (w->busy_after) {
++                w->done_status = s;
++                w->done_after = b;
++            } else w->idle_before = a;
++        } else if (!w->clear_after) {
++            uint32_t latch = read_int() & 64u;
++            uint32_t b = stamp();
++            if (latch) {
++                if (!w->latch_after) {
++                    w->latch_before = a;
++                    w->latch_after = b;
++                }
++                w->last_latch_before = a;
++            } else if (w->latch_after) w->clear_after = b;
++        } else {
++            uint32_t state = read_l2() & 7u;
++            uint32_t b = stamp();
++            if (state == 5 && !w->clean_after) {
++                w->clean_before = a;
++                w->clean_after = b;
++            }
++            if (state == 4 && w->clean_after) w->clean_idle_after = b;
+@@ -87,2 +96,4 @@
+-        if (d-last > w->max_gap) w->max_gap = d-last;
+-        last = d;
++        uint32_t now = stamp();
++        if (now-last > w->max_gap) w->max_gap = now-last;
++        last = now;
++        if (w->clean_idle_after) break;
+@@ -141 +152 @@
+-        w->initial = read_status();
++        w->initial = read_status() & 4095u;
+@@ -156 +167 @@
+-    w->cfg4 = read_cfg4();
++    w->retired = read_cfg4() == UINT32_MAX;
+@@ -158 +169 @@
+-    w->final = read_status();
++    w->final = read_status() & 4095u;

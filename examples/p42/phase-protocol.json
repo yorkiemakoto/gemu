@@ -1,0 +1,16 @@
+{
+  "version": "gemu-p42-phase-v1",
+  "target": "Synchronous call duration, conditional on an immediately preceding stable clock sample",
+  "fit": "P4.1 train IDs only, instrumented steady rounds after warmup, common origin and stable pre_u, no post information",
+  "exclude": "All controls, interval blocks, warmups and holdout IDs",
+  "baseline": "Frozen P4.1 prediction s in us, retained tags",
+  "age": "(start - 54*pre_u2)/54 in us, T = pre_tick_us from the preceding measured tick",
+  "rule": "Below threshold use s, otherwise max(0, max(1, ceil((age + scale*s)/T))*T - age)",
+  "threshold_us": [20, 32, 50, 75, 100, 150, 250],
+  "scale": [0, 0.0625, 0.125, 0.25, 0.5, 1],
+  "loss": "Mean of within-case mean absolute errors per call in us",
+  "selection": "Leave one training family out. Within each fold minimize training loss then prefer smaller scale and larger threshold. Refit on all training cases. Compare pooled held-family predictions to P4.1",
+  "min_gain_percent": 5,
+  "min_train_families": 3,
+  "diagnostics": "All seven delays and clock-only controls kept separate. No post timing, observed changes of tick, or exposure to the busy sampler required by the predictor"
+}

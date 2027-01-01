@@ -224,6 +224,48 @@ void synchronous() {
     try { calibration.estimate(timing.stats(), 1); } catch (const std::runtime_error &) { failed = true; }
     CHECK(failed);
 }
+
+void entry_phase() {
+    SyncCalibration c{"482777bb5bcd09d513644f32318954cb09ab5e76a4f0934dcc43a77dec178bfd",
+                      17950, 617, 15807, 1, 1, 1770, 197, 0, 0};
+    EntryClock clock{54000000, 1, 1000, 54054, 1001500, 978, 54108, 1000, 64800};
+    gemu_timing_stats s{};
+    s.cycles = s.issue_cycles = 100000;
+    CHECK(clock.age_ticks() == 10800);
+    CHECK(clock.estimate(c, s, 1) == 778);
+    clock.start = 54000 + 900*54;
+    CHECK(clock.estimate(c, s, 1) == 1056);
+    auto value = [&](uint64_t issues, uint64_t memory_cycles, uint32_t age_ticks) {
+        s.issue_cycles = issues;
+        s.stall_memory = memory_cycles;
+        s.cycles = issues + memory_cycles;
+        clock.start = 54000 + age_ticks;
+        return clock.estimate(c, s, 1);
+    };
+    CHECK(value(63451, 111089, 200*54) == 149.999803);
+    CHECK(value(63451, 111090, 200*54) == 778);
+    CHECK(value(63451, 111091, 200*54) == 778);
+    CHECK(value(599932, 620879, 378*54) == 600);
+    CHECK(value(599932, 620880, 378*54) == 600);
+    CHECK(value(599932, 620881, 378*54) == 1578);
+    CHECK(value(599932, 620880, 378*54-1) == 32401.0/54);
+    CHECK(value(599932, 620880, 378*54+1) == 85211.0/54);
+    const auto max_issues = ((UINT64_MAX - 10800ull*1000000)/27 - 15807000)/1770;
+    CHECK(value(max_issues, 0, 10800) > 0);
+    for (auto counts : {std::pair<uint64_t, uint64_t>{max_issues+1, 0}, {1, UINT64_MAX-1},
+                        {UINT64_MAX, 1}, {0, 1}}) {
+        bool rejected = false;
+        try { value(counts.first, counts.second, 10800); } catch (const std::runtime_error &) { rejected = true; }
+        CHECK(rejected);
+    }
+    value(1, 1, 10800);
+    clock.u2_us++;
+    bool failed = false;
+    try { clock.estimate(c, s, 1); } catch (const std::runtime_error &) { failed = true; }
+    CHECK(failed);
+    c.compute_ps++;
+    CHECK(!EntryClock::supports(c));
+}
 } // namespace
 
 int main() {
@@ -232,5 +274,6 @@ int main() {
     pipeline();
     sessions();
     synchronous();
+    entry_phase();
     std::puts("PASS V3D timing hand calculations, cache, bandwidth, dependencies and reset");
 }

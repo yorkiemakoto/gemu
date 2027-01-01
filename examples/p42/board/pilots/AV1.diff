@@ -1,0 +1,22 @@
+--- a/run.c
++++ b/run.c
+@@ -139 +139 @@
+-    if (mode == 'T') CHECK(negative());
++    if (mode == 'V') CHECK(negative());
+@@ -146 +146 @@
+-        unsigned n = mode == 'T' ? 5 : COUNT(blocks[index]);
++        unsigned n = mode == 'V' ? 7 : COUNT(blocks[index]);
+@@ -149,2 +149,2 @@
+-                unsigned id = mode == 'T' ? (unsigned[]){0, 6, 72, 8, 7}[i] : blocks[index][i][0];
+-                unsigned us = mode == 'T' ? 0 : blocks[index][i][1];
++                unsigned id = mode == 'V' ? (unsigned[]){0, 6, 8, 11, 9, 10, 72}[i] : blocks[index][i][0];
++                unsigned us = mode == 'V' ? 0 : blocks[index][i][1];
+@@ -166 +166 @@
+-    if (path[1] == 'T') REQUIRE(fwrite(idle, sizeof(idle[0]), QUIET, out) == QUIET);
++    if (path[1] == 'V') REQUIRE(fwrite(idle, sizeof(idle[0]), QUIET, out) == QUIET);
+@@ -181 +181 @@
+-    REQUIRE(index < RUNS && strchr("SITC", key[1]) && strchr("01", key[2]));
++    REQUIRE(index < RUNS && strchr("SIVC", key[1]) && strchr("01", key[2]));
+@@ -183 +183 @@
+-    REQUIRE(key[1] != 'T' || !strcmp(key, "CT1"));
++    REQUIRE(key[1] != 'V' || !strcmp(key, "AV1"));

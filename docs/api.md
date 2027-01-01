@@ -94,3 +94,5 @@ For offline comparison, pass only `capture.dispatch` to `replay`, then compare `
 ## Optional V3D timing
 
 [Timing](../include/gemu/timing.hpp) exposes synchronous C++20 `run`, `replay`, `stats` and `reset`. The [C11 extension](../include/gemu/timing.h) adds configuration, validation, `gemu_mmio_advance` and `gemu_mmio_timing`. See the [timing guide](v3d-p4.md) for virtual clock conversion, deadlines and scope.
+
+[EntryClock::estimate](v3d-p42.md#using-the-entry-clock) optionally estimates synchronous Pi 5 call time from a paired entry clock and the completed second replay. It does not advance the virtual clock.

@@ -1,0 +1,9 @@
+{
+  "parent_sha256": "52a5c8e19ea5d6f9ea5b6e527e41aa37d3cf84aa604c242d36f756f42714dcf5",
+  "revision": "after CT1 and before AV1 or any S/I/C process",
+  "reason": "All eight chain_g4 in CT1 showed one extra CSD_STATUS level, with bit 6 high early during the bit 10 pulse.",
+  "strict": "Unchanged CT1 test. For idle X = N:00030{00,80}, Y = (X + 0x10000000 modulo 2^32) XOR 0x80. Require X, X XOR 0x480, Y, in order.",
+  "extended": "Also allow exactly X, X XOR 0x4c0, X XOR 0x480, Y. No other intervening level, no changed endpoints. Apply all remaining strict checks including unique modal program identity and matching observed CURRENT pair.",
+  "independent_gate": "AV1. Repeat CT1 quiet controls. Eight consecutive calls each of minimal_0, chain_2048, chain_g4, chain_g8, chain_g16, chain_g64, q6k_gemv_17x512. Require at least one added chain_g4 pattern, zero quiet positives and at least one F to 0 wrap. Keep all failures.",
+  "fields": "strict flags first rule. busy and done refer to extended pairs. Latch and CLEAN always sampled, validated separately on single-assignment windows. Unknown edges null. Distinct register samples are not simultaneous."
+}

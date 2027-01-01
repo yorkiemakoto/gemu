@@ -8,12 +8,13 @@
 struct TimingOptions {
     const char *path = nullptr;
     const char *sync_path = nullptr;
+    const char *phase_path = nullptr;
     gemu_timing_config config = gemu_timing_default();
     std::set<std::string_view> keys;
     unsigned repeat = 1;
 
     bool parse(std::string_view flag, const char *value);
-    bool requested() const { return path || sync_path || !keys.empty(); }
+    bool requested() const { return path || sync_path || phase_path || !keys.empty(); }
 };
 
 // Each repetition starts with the same bytes. Forward functional output,
@@ -24,6 +25,7 @@ class TimingReport {
     const TimingOptions &options;
     std::unique_ptr<gemu::v3d::Timing> timing;
     std::optional<gemu::v3d::SyncCalibration> calibration;
+    std::vector<gemu::v3d::EntryClock> clocks;
     uint64_t dispatch = 0;
     void write(std::string_view entry, bool reverse, unsigned repetition, uint32_t waves);
 

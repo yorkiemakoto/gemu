@@ -1,0 +1,129 @@
+{
+  "date": "2027-01-01",
+  "baseline": "e96255391ac87da19bd46ec74c699ee4f86559e7",
+  "producer": "Pi 5 2GB / native SHM KUDA via g2dd. No driver install or reset.",
+  "sdk": {
+    "ewokos": "eaf3e9feac1b2521d320e4f9edb3dc04fc890a9b",
+    "hardwares": "b8c3cae8c23c21749759ca6288a5639648493967",
+    "projects": "e2af8fe748d5b3cd07581f614edf65bfd365a788"
+  },
+  "compiler": "AArch64 ELF GCC 16.2.0, GNU binutils 2.47.20260726",
+  "clients": {
+    "main": "e2662d9bc3f72c826abdcd56b5e6ff9359be36b9a2212a0ba7dc82fcce48d4f8",
+    "AT1": "10b29b344a3dc56b4e1d101e861b53821e7f3b5cf16a890bf7fa545314cce745",
+    "BT1": "b2b384a6e4c58f71fc899f91046a722feb0356dca06def221990896c49c1d240",
+    "AV1": "32c13c910920d99fe6d793f3afb10bf67f3ec9fdf625d37838a9d4b61d15e29f",
+    "entry": "cae8bcd35dcd3899bce858c2b6e37aa40c39ba5c58176d9684b7cc1623477cfa"
+  },
+  "snapshot": {
+    "before": {
+      "identity": [
+        "Ewok micro-kernel OS, raspberry-pi5-2g, V 0.01",
+        "3884187bdc95da5209a11bdf05ee8a5a  /lib/kuda/ops.v3d",
+        "56e051f0a73999d34f204dc9e7df7e7b  /drivers/raspi5/g2dd"
+      ],
+      "stat": [
+        "cl_program 559 avg 254us",
+        "cl_dispatch 623893 avg 1070us",
+        "cl_free 553 avg 127us",
+        "cl_finish 15 avg 0us",
+        "v3d dispatch 704983 timeout 0 | avg us pre 3 exec 937 post 3 | pre span 93498KB full 0 skip 0 | post span 93964KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n623892 p3 e1052 o2"
+      ]
+    },
+    "after": {
+      "identity": [
+        "Ewok micro-kernel OS, raspberry-pi5-2g, V 0.01",
+        "3884187bdc95da5209a11bdf05ee8a5a  /lib/kuda/ops.v3d",
+        "56e051f0a73999d34f204dc9e7df7e7b  /drivers/raspi5/g2dd"
+      ],
+      "stat": [
+        "cl_program 643 avg 241us",
+        "cl_dispatch 637411 avg 1060us",
+        "cl_free 637 avg 125us",
+        "cl_finish 15 avg 0us",
+        "v3d dispatch 720025 timeout 0 | avg us pre 3 exec 928 post 3 | pre span 91720KB full 0 skip 0 | post span 92142KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+      ]
+    },
+    "cleanup": "SFTP removed individual files and directory, ls confirmed absent"
+  },
+  "entry": {
+    "before": {
+      "identity": [
+        "Ewok micro-kernel OS, raspberry-pi5-2g, V 0.01",
+        "3884187bdc95da5209a11bdf05ee8a5a  /lib/kuda/ops.v3d",
+        "56e051f0a73999d34f204dc9e7df7e7b  /drivers/raspi5/g2dd"
+      ],
+      "stat": [
+        "cl_program 643 avg 241us",
+        "cl_dispatch 637411 avg 1060us",
+        "cl_free 637 avg 125us",
+        "cl_finish 15 avg 0us",
+        "v3d dispatch 720989 timeout 0 | avg us pre 3 exec 927 post 3 | pre span 91639KB full 0 skip 0 | post span 92040KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n637410 p3 e1042 o2"
+      ]
+    },
+    "after": {
+      "identity": [
+        "Ewok micro-kernel OS, raspberry-pi5-2g, V 0.01",
+        "3884187bdc95da5209a11bdf05ee8a5a  /lib/kuda/ops.v3d",
+        "56e051f0a73999d34f204dc9e7df7e7b  /drivers/raspi5/g2dd"
+      ],
+      "stat": [
+        "cl_program 697 avg 234us",
+        "cl_dispatch 647761 avg 1053us",
+        "cl_free 691 avg 124us",
+        "cl_finish 15 avg 0us",
+        "v3d dispatch 731555 timeout 0 | avg us pre 3 exec 922 post 3 | pre span 90484KB full 0 skip 0 | post span 90874KB full 0 skip 0 | irq off wait 127117 miss 420 | big 4096KB band 1024KB cs n647760 p3 e1036 o2"
+      ]
+    },
+    "cleanup": "SFTP removed individual files and directory, ls confirmed absent"
+  },
+  "rejected": [
+    {
+      "reason": "Bad local sanitizer path. Missing output and unchanged CL, upload and compute counts at next snapshot.",
+      "calls": 0
+    },
+    {
+      "reason": "Script shell switched to HOME. File check at line 188 failed before CL, zero new programs, CL calls or compute dispatches.",
+      "calls": 0
+    }
+  ],
+  "initial_rule": "AT1 low four bits never indicated busy. BT1 discovered candidate levels using a single timestamp per combined scan. Exclude both from timing and fit.",
+  "independent_rule": "CT1 tested the original triple. AV1 validated the optional extra level. Exclude both from fit.",
+  "files": {
+    "AC0.obs.zlib": "cd88f3058bd53f945cd3650ee6a8ea47404e4964a3023e439c3d26088fe544c8",
+    "AC1.obs.zlib": "b6f040e23e6344784fb70fce156d00e582ec25bf4e7dea73635a8e56efbaf480",
+    "AI0.obs.zlib": "54be6bceaeddfadb229bafe5e2298861a662e696acdb311ab4caf338133e6246",
+    "AI1.obs.zlib": "4e1625a0b5b025bfd13b483ba28dbea837ad47698e4ed09f3b25dbadb3ff4370",
+    "AS0.obs.zlib": "00d8230191edf971fab1288c1da069689832e4347faf1c0040dd3da3536e026f",
+    "AS0.result.zlib": "636c3b0c7643ff505fd51a9ac90950742aa42f1ab796f54b02958701efaaec93",
+    "AS1.obs.zlib": "afc734804a5d2522c8946b153824240862ea4958f93dfa1dfaa3ce256a38ef03",
+    "AT1.obs.zlib": "17b87fcf9f40ef755173a1d3a73c1ad011c1f0d8d7d6401b4230350c527b0a11",
+    "AT1.result.zlib": "8ef10d81807ddf19ad9e2b111676c07f2641ed1cdab6a8f4b732fa855df144a1",
+    "AV1.obs.zlib": "9d09507bf2a43272174a30038656e3a995e75fdf67ecb80600d6c739e68f8b44",
+    "AV1.result.zlib": "3d8dc3a2310a5ff2b2b52310d71cbb054de166f5627ed27a76d62d79ca5cce8d",
+    "BC0.obs.zlib": "c1804d4637f12b06cfe85ca322762b619e8d22d732698696f5dd5c99f1a150f5",
+    "BC1.obs.zlib": "2a1fbadf5b97fdedb8ac02e9c813c941411a8ece8dfbe8837f6f7879340eb164",
+    "BI0.obs.zlib": "0f710c2932ca6df5674a90ced73337a15b1af1f7c3c79cd7192b91dc3c2ac6e5",
+    "BI1.obs.zlib": "f8992bb3485015aa3d5570a78e99074added785b2d7a9dfc4ecd93a11e5ac870",
+    "BS0.obs.zlib": "51b2456bf47cc99d2e7c283580a8bda89e77b1a57f80697ff3243405fc6e74c3",
+    "BS1.obs.zlib": "a77451e2eacf3b1859e4913dd4763cb409d0f38325f8abd2e20955b1ad19427c",
+    "BT1.obs.zlib": "d082071fb16db78929ac19c3124fcd622ce67f260d0c8931f6bd3b7c828e0eb7",
+    "CC0.obs.zlib": "33a9a0c1bf68d6843e2826a0eb6dd4b974aea965fd0351651f97b826b46942c2",
+    "CC1.obs.zlib": "9701560dade820e124ccd58b3231340a674efc2b5c4788ea339d8427c545c894",
+    "CI0.obs.zlib": "76f28c8908f705c09e8afeee0ccd21887ad27a8540c65fd5d521ac01eac95030",
+    "CI1.obs.zlib": "7b4374a9600ccb439dbe9f2d49adc3df43ffa78d7514f1594eebcae13c92202e",
+    "CS0.obs.zlib": "c4ba38fba8825659c7dee460fe3ac3854c40f7f8a00562f0f175e6ad42655dc2",
+    "CS1.obs.zlib": "be3571a07b7c94f54880ec5bab7e84fe1ba129cd02cb7bdcdca7c932b341b57a",
+    "CT1.obs.zlib": "2088378b07ab93f3659a804d07b24ac2c789a4cf32ecc4b2663d3fd80682b1b5",
+    "CT1.result.zlib": "ed9e931aaf8897589384e5b244e1277f931b07783059a4dfc77b8ccd5eac861a",
+    "capture.json": "d6b512977e3e7dcaf7e0f56c9fb729d9bd8b3407215b0ede30de6fd77a654b2c",
+    "entry/AS0.obs.zlib": "9655257b1c85e8657f1341d05f2c44722bffeedebd7341b223c53e6bb93a1005",
+    "entry/AS1.obs.zlib": "4174df1339bdccd711271720152e8c5ed916c208f69d311c77f3304d9a9a9a4a",
+    "entry/BS0.obs.zlib": "6631b53b7b9571ce8ca414d8f0fb755a691bf4d2f5bab67ce56e7874434572fb",
+    "entry/BS1.obs.zlib": "474d56f5819c35928a5b715d92ba14363c90cb85ecf424a32246c3a58840d001",
+    "entry/CS0.obs.zlib": "d652a9e7f187bfed86af8f81c0fdba4c3d3e902d71642f7b8f2d1fe8a16976b7",
+    "entry/CS1.obs.zlib": "8db619de7a27b9175a9efc7fdca4346214e68a59841921316083600773ce9809",
+    "entry/capture.json": "613ae5138f3f7885da6733e58363f83bd4eb0faba3c8452d74c238bffcbeebe8",
+    "entry/readback.zlib": "636c3b0c7643ff505fd51a9ac90950742aa42f1ab796f54b02958701efaaec93"
+  }
+}

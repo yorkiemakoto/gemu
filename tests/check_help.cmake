@@ -5,7 +5,8 @@ function(check_help)
         message(FATAL_ERROR "Help failed with ${result}: ${err}")
     endif()
     set(required "gemu v3d run" "gemu v3d disasm" "--size" "--max-steps"
-        "--profile" "--line-size" "--events" "--timing" "--timing-repeat" "--timing-set" "--timing-sync")
+        "--profile" "--line-size" "--events" "--timing" "--timing-repeat" "--timing-set" "--timing-sync"
+        "--timing-phase")
     if(ARGC)
         list(APPEND required "--entry" "--check" "--arg" "--buffer" "--uniform"
              "--single" "--hex" "--trace" "--groups" "--local" "--extent" "--shared" "--reverse")

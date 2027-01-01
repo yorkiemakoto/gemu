@@ -94,3 +94,5 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 ## 可选 V3D 时序
 
 [Timing](../include/gemu/timing.hpp) 提供同步 C++20 接口 `run`、`replay`、`stats` 与 `reset`。[C11 扩展](../include/gemu/timing.h)提供配置、校验、`gemu_mmio_advance` 和 `gemu_mmio_timing`。虚拟时钟换算、事件截止时刻和适用范围见 [时序指南](v3d-p4.zh-CN.md)。
+
+可选的 [EntryClock::estimate](v3d-p42.zh-CN.md#使用入口时钟)使用入口时钟配对和第二次回放的完整统计估算树莓派 5 同步调用耗时，不推进虚拟时钟。

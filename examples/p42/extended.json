@@ -1,0 +1,18 @@
+{
+  "variant": "extended",
+  "protocol": "1086939ed0dc09ae9c67e0138e817ed30a704b9749e6d1029174f0255be904a6",
+  "train_sha256": "1f289ef04fedef10fb9508db5cb35b4b927af8e2e5fce8bd8b668d7cdb58cdf0",
+  "flat_us": 801.1296296296296,
+  "phase": {
+    "threshold_us": 150,
+    "scale": 0.5
+  },
+  "observation": {
+    "feature": "cycles",
+    "cap": 8,
+    "fixed_ns": 418,
+    "slope_ps": 1710,
+    "before_ns": 11917,
+    "after_ns": 520310
+  }
+}

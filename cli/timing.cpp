@@ -25,6 +25,45 @@ constexpr Setting settings[] = {
 };
 #undef FIELD
 
+std::vector<qpu::EntryClock> entry_clocks(const char *path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("cannot open entry clocks");
+    std::vector<qpu::EntryClock> clocks;
+    char buffer[128];
+    auto line = [&]() {
+        if (!input.getline(buffer, sizeof buffer) || input.eof())
+            throw std::runtime_error("invalid entry clock line");
+        std::string_view text(buffer, size_t(input.gcount()) - 1);
+        if (text.ends_with('\r')) text.remove_suffix(1);
+        return text;
+    };
+    if (line() != "gemu-p42-entry-v1") throw std::runtime_error("unknown entry clock version");
+    while (input.peek() != std::istream::traits_type::eof()) {
+        if (clocks.size() >= 1000) throw std::runtime_error("too many entry clocks");
+        auto text = line();
+        auto number = [&](auto &n, bool last = false) {
+            const auto end = text.data() + text.size();
+            const auto [ptr, err] = std::from_chars(text.data(), end, n);
+            if (err != std::errc{} || (last ? ptr != end : ptr == end || *ptr != ','))
+                throw std::runtime_error("invalid entry clock field");
+            if (!last) text.remove_prefix(size_t(ptr - text.data()) + 1);
+        };
+        auto &p = clocks.emplace_back();
+        number(p.hz);
+        number(p.common);
+        number(p.u1_us);
+        number(p.cnt1);
+        number(p.ns);
+        number(p.tick_us);
+        number(p.cnt2);
+        number(p.u2_us);
+        number(p.start, true);
+        p.age_ticks();
+    }
+    if (input.bad() || clocks.empty()) throw std::runtime_error("invalid entry clock file");
+    return clocks;
+}
+
 void cache(std::ostream &out, const gemu_cache_stats &c) {
     auto probes = c.hits + c.misses + c.merged;
     out << "{\"hits\":" << c.hits << ",\"misses\":" << c.misses << ",\"merged\":" << c.merged
@@ -34,6 +73,10 @@ void cache(std::ostream &out, const gemu_cache_stats &c) {
 } // namespace
 
 bool TimingOptions::parse(std::string_view flag, const char *value) {
+    if (flag == "--timing-phase" && !phase_path) {
+        phase_path = value;
+        return true;
+    }
     if (flag == "--timing-sync" && !sync_path) {
         sync_path = value;
         return true;
@@ -77,6 +120,12 @@ TimingReport::TimingReport(const TimingOptions &opts) : options(opts) {
         std::ifstream input(opts.sync_path);
         if (!input) throw std::runtime_error("cannot open sync calibration");
         calibration = qpu::SyncCalibration::load(input);
+    }
+    if (opts.phase_path) {
+        if (!calibration || !qpu::EntryClock::supports(*calibration) ||
+            opts.repeat != 2 || opts.config.keep_cache != 1)
+            throw std::runtime_error("--timing-phase requires frozen pi5.sync, keep_cache=1 and repeat 2");
+        clocks = entry_clocks(opts.phase_path);
     }
     timing = std::make_unique<qpu::Timing>(opts.config);
     file.reset(std::fopen(opts.path, "wx"));
@@ -153,6 +202,17 @@ void TimingReport::write(std::string_view entry, bool reverse, unsigned repetiti
             << ",\"compute_us\":" << e.compute_us << ",\"memory_us\":" << e.memory_us
             << ",\"transfer_us\":" << e.transfer_us << ",\"total_us\":" << e.total_us << '}';
     }
+    if (!clocks.empty() && repetition == 2) {
+        out << ",\"phase\":{\"model\":\"gemu-p42-phase-v1\",\"threshold_us\":"
+            << qpu::EntryClock::threshold_us << ",\"scale\":" << qpu::EntryClock::scale
+            << ",\"samples\":[";
+        for (const auto &p : clocks) {
+            if (&p != clocks.data()) out << ',';
+            out << "{\"age_ticks\":" << p.age_ticks() << ",\"tick_us\":" << p.tick_us
+                << ",\"total_us\":" << p.estimate(*calibration, s, waves) << '}';
+        }
+        out << "]}";
+    }
     out << "}\n";
     if (std::fputs(out.str().c_str(), file.get()) < 0 || std::fflush(file.get()))
         throw std::runtime_error("timing write failed");
@@ -163,6 +223,7 @@ qpu::Result TimingReport::run(std::string_view entry, const qpu::Program &progra
                               std::ostream *trace, const gemu_csd &job) {
     if (!timing) return qpu::run_observed(program, buffers, limit, trace, job.observe, job.user);
     if (calibration && program.reverse) throw std::runtime_error("--timing-sync requires forward order");
+    if (!clocks.empty() && dispatch) throw std::runtime_error("--timing-phase requires one dispatch");
     ++dispatch;
     for (unsigned i = 1; i < options.repeat; ++i) {
         std::vector<std::vector<uint32_t>> storage;

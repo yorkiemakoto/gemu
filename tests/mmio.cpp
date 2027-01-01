@@ -446,6 +446,45 @@ void dma_faults(const Dispatch &d) {
     CHECK(!r.stores && r.events.empty());
 }
 
+// A polling client sees the latch only at its scheduled reads. The device
+// still advances at its own deadlines, including during the final wait.
+void completion_window(const Dispatch &d, uint64_t finish) {
+    const auto cfg = gemu_timing_default();
+    for (uint64_t period : {uint64_t{1}, uint64_t{1000}, finish + 1}) {
+        Ram r;
+        OK(gemu_mmio_set_timing(r.dev, &cfg));
+        r.init();
+        r.setup(d);
+        const auto id = r.submit(d);
+        uint64_t next = 0, last = 0, observed = 0;
+        for (uint64_t now = 0; now <= finish + period; ++now) {
+            while (next <= now)
+                OK(gemu_mmio_advance(r.dev, id, now, 19, &next));
+            if (now + 1 == finish)
+                CHECK(next == finish && r.events.empty() && !r.read(core + 0x50));
+            if (now == finish) r.expect_event(0, GEMU_IRQ_CORE0, 1, count);
+            if (!now || now % period) continue;
+            if (r.read(core + 0x50) & done) {
+                observed = now;
+                break;
+            }
+            last = now;
+        }
+        gemu_timing_stats stats;
+        OK(gemu_mmio_timing(r.dev, &stats));
+        CHECK(r.info().state == GEMU_MMIO_COMPLETE && stats.cycles == finish);
+        CHECK(observed == last + period && (last == 0) == (period >= finish));
+        // With no earlier poll, CFG0 supplies the lower bound. Adding the
+        // entire last wait to the device time would exceed the positive read.
+        auto inside = [&](uint64_t t) { return last < t && t <= observed; };
+        CHECK(inside(stats.cycles) && !inside(stats.cycles + period));
+        CHECK(observed - stats.cycles < period);
+        std::printf("PASS poll period=%llu DONE=%llu observed=%llu\n",
+                    static_cast<unsigned long long>(period), static_cast<unsigned long long>(finish),
+                    static_cast<unsigned long long>(observed));
+    }
+}
+
 void timing(const Dispatch &d) {
     auto cfg = gemu_timing_default();
     Ram plain;
@@ -500,6 +539,7 @@ void timing(const Dispatch &d) {
         CHECK(next == UINT64_MAX && r.transfers == plain.transfers);
         r.expect_event(0, GEMU_IRQ_CORE0, 1, count);
     }
+    completion_window(d, finish);
     Ram r;
     r.init();
     r.setup(d);

@@ -13,3 +13,14 @@ examples/p41/data/*.json text eol=lf
 examples/p41/data/interval/*.zlib binary
 examples/p41/data/interval/*.json text eol=lf
 examples/p41/*.sync text eol=lf
+
+# Preserve P4.2 archive, protocol, model and client source digests.
+examples/p42/**/*.zlib binary -eol
+examples/p42/**/*.json text eol=lf
+examples/p42/**/*.c text eol=lf
+examples/p42/**/*.cpp text eol=lf
+examples/p42/**/*.h text eol=lf
+examples/p42/**/*.py text eol=lf
+examples/p42/**/*.sh text eol=lf
+examples/p42/**/*.diff text eol=lf
+examples/p42/**/*.md text eol=lf

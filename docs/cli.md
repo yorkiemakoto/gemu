@@ -48,5 +48,6 @@ These options apply to `v3d run`, `replay` and `diff` unless noted. Pick a **new
 | `--profile FILE` · `--events FILE` | [Logical counters](v3d-p25.md) in JSONL and memory operations in CSV. `--line-size` requires `--profile` |
 | `--timing FILE` | [Modeled cycles](v3d-p4.md) in JSONL. Add `--timing-set KEY=N` per setting or `--timing-repeat N` to repeat a dispatch |
 | `--timing-sync FILE` | Add [Pi 5 synchronous call estimates](v3d-p41.md) to `--timing`. Requires forward scheduling and P4 defaults except `keep_cache` |
+| `--timing-phase FILE` | [Pi 5 entry clock scenarios](v3d-p42.md#using-the-entry-clock). One dispatch, frozen `pi5.sync`, `keep_cache=1`, two repetitions. Only the second timing row adds `phase` |
 
 Exit **0** means the requested operation succeeded. `OK` covers execution only. `PASS` includes the selected check. Exit **1** includes invalid inputs, execution faults and failed CPU checks. Exit **2** identifies a [bitwise difference](debugging.md#captured-dispatches) from `diff`.
