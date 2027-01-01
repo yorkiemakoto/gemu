@@ -7,7 +7,7 @@
 编辑前先运行 `git status --short --branch`，检查已暂存和未暂存的改动，保留无关工作。用能触发相关行为的最小程序复现问题。
 
 - `include/gemu/` 提供公开接口，`include/gpuemu/` 保留原有类型。`cli/` 负责参数解析、输入生成和 CPU 校验。
-- `src/` 包含 GPUEMU-V1、C 接口和带边界检查的内存实现。`src/v3d/` 负责镜像、解码、执行、队列、回放、统计、MMIO、MMU 和时序。保持两个解码器独立。
+- `src/` 包含 GPUEMU-V1、C 接口和带边界检查的内存实现。`src/v3d/` 负责镜像、解码、执行、队列、回放、统计、MMIO、MMU 和时序。`src/compute/` 提供统一派发、PTX 和 AMDGPU 解释器。保持各指令集的解码独立。
 - `ports/kuda/` 适配宿主运行时。`ports/qemu/` 包含可选设备、客体补丁和验收工具。`examples/` 提供输入与参考工具。核心测试由 [CTest](tests/CMakeLists.txt) 注册。
 
 ## 构建与选择测试
@@ -20,11 +20,12 @@ cmake --build build-release
 ctest --test-dir build-release -R '^(abi|unit)\.' --output-on-failure
 ```
 
-针对具体改动替换上面的 `-R` 表达式，确认 CTest 实际选中了测试。行为变更应补回归用例以及边界或失败用例。修改通道逻辑时覆盖 15、16、17 个输入。
+针对具体改动替换上面的 `-R` 表达式，确认 CTest 实际选中了测试。行为变更应补回归用例以及边界或失败用例。修改通道逻辑时，按目标的通道数 N（16、32 或 64）覆盖 N−1、N、N+1 个输入。
 
 | 改动 | 优先使用的 `-R` 表达式 |
 | --- | --- |
 | ABI、V1 或命令行 | `'^(abi\.|unit\.|cli\.)'` |
+| PTX、AMDGPU 或统一派发 | `'^(compute\.|cli\.compute$)'` |
 | QPU、镜像、屏障 | `'^v3d\.|^cli\.(error\.v3d|barriers|atomic|grid|waves_reference)'` |
 | 队列、捕获和统计 | `'device|trace|replay|diff|reference|profile|batch'` |
 | MMU、DMA、中断或时序 | `'mmio|timing|packets'` |

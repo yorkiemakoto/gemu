@@ -68,6 +68,19 @@ add_test(NAME cli.compat COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:gemu>"
          "-DLEGACY=$<TARGET_FILE:gpuemu>" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_compat.cmake"
          WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 
+add_executable(compute_unit compute.cpp)
+target_link_libraries(compute_unit PRIVATE gemu::gemu)
+set(compute_dir "${PROJECT_SOURCE_DIR}/examples/compute")
+add_executable(compute_crosscheck "${compute_dir}/crosscheck.cpp")
+target_link_libraries(compute_crosscheck PRIVATE gemu::gemu)
+add_test(NAME compute.same_source COMMAND compute_crosscheck "${PROJECT_SOURCE_DIR}/examples")
+add_test(NAME compute.adapters COMMAND compute_unit v3d "${PROJECT_SOURCE_DIR}/examples/v3d/kernels.v3d")
+add_test(NAME compute.ptx COMMAND compute_unit ptx "${compute_dir}/kernels.ptx" "${compute_dir}/packed.ptx")
+foreach(arch gfx900 gfx1030)
+    add_test(NAME compute.${arch} COMMAND compute_unit ${arch} "${compute_dir}/${arch}.elf"
+             "${compute_dir}/packed-${arch}.elf")
+endforeach()
+
 add_executable(v3d_unit v3d.cpp)
 add_executable(timing_unit timing.cpp)
 target_link_libraries(timing_unit PRIVATE gemu_lib)
@@ -164,6 +177,8 @@ set_tests_properties(cli.diff PROPERTIES PASS_REGULAR_EXPRESSION "output_words=1
 expect_error(trace_bad_magic "invalid gemutrace" replay "${kernels}")
 find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.compute COMMAND "${Python3_EXECUTABLE}" -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/compute.py" "$<TARGET_FILE:gemu>")
     add_test(NAME v3d.profile COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/profile.py" "$<TARGET_FILE:gemu>")
     add_test(NAME cli.timing COMMAND "${Python3_EXECUTABLE}" -B

@@ -10,7 +10,7 @@ Identify the path you ran. A standalone replay can reproduce a wrong word. A [gu
 
 ## Make a focused change
 
-- Use the [source map](docs/README.md#source-map) to locate the responsible layer. Keep V1 and V3D decoding separate. Add a small program, known result and invalid or boundary case to the [V1](tests/unit.cpp) or [V3D](tests/v3d.cpp) tests. Cover 15, 16 and 17 inputs for lane changes.
+- Use the [source map](docs/README.md#source-map) to locate the responsible layer. Keep ISA decoders separate. Add a small program, known result and invalid or boundary case to the [V1](tests/unit.cpp), [V3D](tests/v3d.cpp) or [compute](tests/compute.cpp) tests. Exercise one below, at and one above the lane width. [Verify fixture hashes](docs/compute.md#reproduce) when changing PTX or AMDGPU samples.
 - Derive expected results independently in the CLI or tests. Unsupported encodings should fail with a useful diagnostic. For hardware comparisons, match the image, inputs and geometry. Record the comparison rule and any rejected samples.
 - Check [C11](tests/c_smoke.c), [C++20](examples/v3d/pair_add.cpp) and [legacy clients](tests/api_compat.cpp) for API changes. Update CLI help, [help tests](tests/check_help.cmake) and the [command reference](docs/cli.md) together.
 - Keep fixtures beside their sources. Record the producer, regeneration steps and [digest](docs/validation.md#fixture-identity) for changed fixtures. Keep generated reports in a build directory and external images out of the commit.

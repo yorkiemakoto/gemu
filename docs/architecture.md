@@ -2,12 +2,15 @@
 
 [Documentation](README.md) · [简体中文](architecture.zh-CN.md) · [Library API](api.md)
 
-Both backends execute on the CPU, one workgroup at a time. A **wave** is one vector of 16 lanes sharing a program counter (PC). A **step** counts one executed instruction word for one wave, including a dual-issue word. A **pass** is one dispatch from a CLI `run` command. The CLI sums counters across passes and carries the remaining step budget into the next dispatch.
+GEMU executes kernels on the CPU one workgroup at a time. V1 and V3D use 16-lane waves. PTX groups 32 threads into a warp with per-thread program counters. AMDGPU uses 64 lanes on gfx900 and 32 on gfx1030. One **step** counts one instruction issued to a wave or warp. A V3D dual-issue word counts once. The [serial cost model](compute.md#estimate-serial-costs) assigns configurable weights to PTX and AMDGPU events.
+
+For V1 and V3D commands with multiple passes, each **pass** is a dispatch. The CLI sums counters and carries the remaining step budget into the next dispatch.
 
 ## Which path executes the work?
 
 | Entry point | Submission and progress | Memory and result |
 | --- | --- | --- |
+| [Common compute interface](compute.md) | `run FILE --backend NAME` → `gemu::compute::run` → selected interpreter | Borrowed buffers with explicit addresses and permissions. Optional CPU check |
 | [V1 text](isa.md) | `gemu_dispatch` → V1 decode → synchronous interpreter | Three slots in a host context. CLI compares integer results |
 | [Raw QPU or image](v3d-p1.md) | Raw words or `bind` → `Program` → `run` | Borrowed buffers at 32-bit GPU addresses. Optional CPU check |
 | [Capture](v3d-p2.md) | Parse → relocate → `bind_cl` → submit compute shader dispatch (CSD) → wait | Queue retains buffer objects (BOs). `diff` checks writable bytes after execution |
@@ -15,9 +18,9 @@ Both backends execute on the CPU, one workgroup at a time. A **wave** is one vec
 | [MMIO](v3d-p3.md) | Driver writes CFG0 → host steps or advances the device → IRQ | GPU page table → DMA callbacks into guest RAM. [QEMU](../ports/qemu/README.md) supplies the virtual machine |
 | [Physical Pi 5](v3d-p2.md#capture-on-an-authorized-ewokos-pi-5) | Client → EwokOS G2D service → board driver → GPU | The client records requests and readbacks. Replay reconstructs the dispatch on the host |
 
-The four V3D host paths share the [QPU scheduler](../src/v3d/execute.cpp). Only the physical board executes on silicon. The choice of front end changes what can be observed. A G2D capture contains no hardware PCs or IRQ timestamps.
+All V3D host paths share the [QPU scheduler](../src/v3d/execute.cpp). Only the physical board executes on silicon. The choice of front end changes what can be observed. A G2D capture contains no hardware PCs or IRQ timestamps.
 
-The V1 and V3D instruction sets use 64-bit words and different encodings. They share checked memory and C error handling. The CLI chooses the backend explicitly and owns input generation, repeated dispatch and reference checks.
+The V1 and V3D instruction sets use 64-bit words and different encodings. They share checked memory and C error handling. The [dispatch layer](../src/compute/backend.cpp) reuses their interpreters. PTX text and AMDGPU ELF objects have their own loaders and execution state. The CLI owns input generation and reference checks.
 
 ## GPUEMU-V1
 

@@ -1,5 +1,6 @@
 #include <gemu/gemu.h>
 #include <gemu/v1.h>
+#include "compute.hpp"
 
 #include <charconv>
 #include <fstream>
@@ -18,14 +19,17 @@ using Words = std::vector<uint32_t>;
 
 constexpr char usage[] =
     "usage: gemu run FILE [--size N] [--max-steps N]\n"
+    "       gemu backends [--json]\n"
+    "       gemu run FILE --backend NAME [--entry NAME] [OPTIONS]\n"
     "       gemu replay FILE.gemutrace [--reverse] [--trace] [--dump NEW_FILE]\n"
     "       gemu diff FILE.gemutrace [--reverse] [--trace] [--dump NEW_FILE]\n"
     "       gemu v3d run FILE [OPTIONS]\n"
     "       gemu v3d disasm FILE [--entry NAME | --hex]\n"
     "\n"
-    "run       Execute a GPUEMU-V1 text program and check the result on the CPU.\n"
+    "run       Execute GPUEMU-V1 text by default. Use --backend for a compute target.\n"
     "          --size N       1..4194304 elements (default 1003)\n"
     "          --max-steps N  Total SIMD instruction budget (default 10000000)\n"
+    "backends  List v1, v3d, ptx, gfx900 and gfx1030. See gemu run --help.\n"
     "replay    Relocate and execute one recorded V3D dispatch. --dump writes output BOs.\n"
     "          --reverse changes group and wave scheduling for both replay and diff.\n"
     "diff      Compare captured outputs bitwise. --trace logs GEMU PCs and memory.\n"
@@ -183,6 +187,8 @@ void verify(const std::string &check, const Words &a, const Words &b, const Word
 
 } // namespace
 
+std::vector<uint64_t> compute_v1_words(const char *path) { return load(path).code; }
+
 int replay_main(int argc, char **argv, bool diff);
 int v3d_main(int argc, char **argv);
 
@@ -196,6 +202,13 @@ int main(int argc, char **argv) {
             return v3d_main(argc - 2, argv + 2);
         if (argc >= 2) {
             std::string_view command = argv[1];
+            if (command == "backends") return backends_main(argc - 2, argv + 2);
+            if (command == "run") {
+                for (int i = 2; i < argc; ++i)
+                    if (std::string_view(argv[i]) == "--backend" ||
+                        (argc == 3 && std::string_view(argv[i]) == "--help"))
+                        return compute_main(argc - 2, argv + 2);
+            }
             if (command == "replay" || command == "diff")
                 return replay_main(argc - 2, argv + 2, command == "diff");
         }

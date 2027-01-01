@@ -10,7 +10,7 @@
 
 ## 控制改动范围
 
-- 通过[源码导航](docs/README.zh-CN.md#源码导航)找到相关模块。保持 V1 和 V3D 的解码独立。在 [V1](tests/unit.cpp) 或 [V3D](tests/v3d.cpp) 测试中增加最小程序、已知结果和非法输入或边界用例。调整通道行为时覆盖 15、16、17 个输入。
+- 通过[源码导航](docs/README.zh-CN.md#源码导航)找到相关模块。保持各指令集的解码独立。在 [V1](tests/unit.cpp)、[V3D](tests/v3d.cpp) 或[多架构计算](tests/compute.cpp)测试中增加最小程序、已知结果和非法输入或边界用例。覆盖通道数前后各一个输入的边界。更改 PTX 或 AMDGPU 样本时按[复验说明](docs/compute.zh-CN.md#复验)核对摘要。
 - 在命令行工具或测试中独立推导参考结果。遇到不支持的编码时给出可定位的错误。真机比较应匹配镜像、输入和派发形状，记录比对标准以及被拒绝的样本。
 - 修改接口时检查 [C11](tests/c_smoke.c)、[C++20](examples/v3d/pair_add.cpp) 和[旧版客户端](tests/api_compat.cpp)。更新命令时同步修改帮助、[帮助测试](tests/check_help.cmake)与[命令行参考](docs/cli.zh-CN.md)。
 - 样本与源码放在一起。样本有改动时记录生成工具、复现步骤和[文件摘要](docs/validation.zh-CN.md#样本标识)。生成的报告写入构建目录，外部镜像不随提交分发。

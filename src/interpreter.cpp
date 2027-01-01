@@ -4,6 +4,7 @@
 #include <array>
 #include <bitset>
 #include <cinttypes>
+#include <ostream>
 
 namespace gpuemu {
 namespace {
@@ -25,7 +26,7 @@ struct Wave {
 };
 
 void run_group(AddressSpace &memory, std::span<const v1::Instruction> program,
-               const gpuemu_launch &launch, gpuemu_stats &stats) {
+               const gpuemu_launch &launch, gpuemu_stats &stats, V1Observation *observe) {
     const uint32_t group = stats.groups;
     const uint32_t first = group * width;
     Wave wave;
@@ -41,6 +42,10 @@ void run_group(AddressSpace &memory, std::span<const v1::Instruction> program,
                  group, wave.pc, launch.max_steps);
 
         const auto [op, dst, a, b, imm] = program[wave.pc];
+        if (observe && observe->trace)
+            *observe->trace << "group=" << group << " wave=0 pc=" << wave.pc
+                            << " op=" << unsigned(op) << " mask=0x" << std::hex
+                            << wave.active.to_ulong() << std::dec << '\n';
         auto next = wave.pc + 1;
         switch (op) {
         case GPUEMU_END:
@@ -68,6 +73,7 @@ void run_group(AddressSpace &memory, std::span<const v1::Instruction> program,
         case GPUEMU_ST:
             wave.each([&](uint32_t lane, Registers &r) {
                 try {
+                    if (observe) ++(op == GPUEMU_LD ? observe->loads : observe->stores);
                     if (op == GPUEMU_LD)
                         r[dst] = memory.load(launch.buffers[imm], r[a]);
                     else
@@ -101,10 +107,10 @@ void run_group(AddressSpace &memory, std::span<const v1::Instruction> program,
 } // namespace
 
 void execute(AddressSpace &memory, std::span<const v1::Instruction> program,
-             const gpuemu_launch &launch, gpuemu_stats &stats) {
+             const gpuemu_launch &launch, gpuemu_stats &stats, V1Observation *observe) {
     const auto groups = 1 + (launch.threads - 1) / width;
     while (stats.groups < groups) {
-        run_group(memory, program, launch, stats);
+        run_group(memory, program, launch, stats, observe);
         ++stats.groups;
     }
 }

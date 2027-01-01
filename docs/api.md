@@ -6,6 +6,7 @@
 
 | Need | Interface | Small client |
 | --- | --- | --- |
+| Choose a compute architecture at runtime | [C++20 dispatch](compute.md#library-contract) · [backend.hpp](../include/gemu/backend.hpp) | [crosscheck.cpp](../examples/compute/crosscheck.cpp) |
 | Execute a V1 program | [C11 context](#gpuemu-v1-c-abi) | [c_smoke.c](../tests/c_smoke.c) |
 | Run a QPU kernel directly | [C++20 program and buffers](#v3d-71-c20-api) | [pair_add.cpp](../examples/v3d/pair_add.cpp) |
 | Submit CSD jobs or replay a capture | [C11 queue and C++20 capture reader](#v3d-device-and-capture) | [device.c](../tests/device.c) · [trace.cpp](../tests/trace.cpp) |
@@ -38,7 +39,7 @@ If a C client links with undefined C++ symbols, compile its source with `cc` and
 | C++20 | `<gemu/v3d.hpp>`, `gemu::v3d` | `<gpuemu/v3d.hpp>`, `gpuemu::v3d` |
 | CMake options | `GEMU_SANITIZE`, `GEMU_EWOKOS_IMAGE`, `GEMU_EWOKOS_LEGACY_IMAGE` | Same suffixes with the `GPUEMU_` prefix |
 
-Link one archive. Both export both sets of C functions and share the original types, context and thread-local error state. The new C++ namespace aliases the original one. Both commands print `gemu` in help and diagnostics. The V1 program header and device name stay `GPUEMU-V1`. When both option spellings are defined, CMake uses `GEMU_*`, including cached values.
+Link one archive. Both export both sets of C functions and share the original types, context and thread-local error state. `gemu::v3d` aliases the original V3D namespace. The separate `gemu::compute` interface uses C++20 and leaves the C ABI unchanged. Both commands print `gemu` in help and diagnostics. The V1 program header and device name stay `GPUEMU-V1`. When both option spellings are defined, CMake uses `GEMU_*`, including cached values.
 
 ## GPUEMU-V1 C ABI
 

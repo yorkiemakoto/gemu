@@ -2,12 +2,13 @@
 
 [Documentation](README.md) · [简体中文](cli.zh-CN.md) · [API](api.md) · [Troubleshooting](debugging.md)
 
-Use the [Release build](../README.md#quickstart) from the repository root. The CLI reads compiled instructions or a capture. For `.cu` sources, [compile with kudacc](v3d-p1.md#fixtures-and-reproduction) first.
+Use the [Release build](../README.md#quickstart) from the repository root. The CLI reads compiled instructions or a capture. Compile `.cu` sources first. The examples use [kudacc for V3D](v3d-p1.md#fixtures-and-reproduction) and [Clang for PTX and AMDGPU](compute.md#reproduce).
 
 ## Choose the command by input
 
 | Input | Command after `gemu` | Success means |
 | --- | --- | --- |
+| [Compute program](compute.md) | `run FILE --backend NAME` and `--entry NAME` except for V1 | One dispatch completed. Add `--check MODE` for bitwise output and guard checks |
 | [V1 text](isa.md) | `run FILE` | Output matches the CPU operation in the header |
 | [Raw QPU words](v3d-p1.md#raw-instructions) | `v3d run FILE`, add `--hex` for text | Program finished. Inspect the mapped words |
 | [KFAT or KVD7](v3d-p1.md#manual-image-binding) | `v3d run FILE --entry NAME` | Execution finished, or a CPU comparison passed if using `--check MODE` |
@@ -16,6 +17,8 @@ Use the [Release build](../README.md#quickstart) from the repository root. The C
 
 ```sh
 ./build-release/gemu --help
+./build-release/gemu backends --json
+./build-release/gemu run --help
 ./build-release/gemu v3d --help
 ./build-release/gemu v3d disasm examples/v3d/lanes.bin
 ./build-release/gemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
@@ -29,6 +32,8 @@ OK V3D 7.1 passes=1 groups=1 waves=1 steps=11
 ```
 
 ## Set the launch shape
+
+For explicit `--backend` launches see [checked and manual launches](compute.md#checked-and-manual-launches). The options below apply to the original V1 and V3D commands.
 
 - **V1** accepts decimal `--size` from 1 to 4,194,304. **Image runs** accept 1 to 1,048,576. Both default to 1,003. For either `run` command, `--max-steps` limits all passes together and defaults to 10,000,000.
 - **Checked images** use `--check` to supply inputs, parameters, buffers, geometry and a reference for a [known signature](v3d-p1.md#inputs-and-commands). `--size` counts inputs or rows. Omit `--arg`, `--buffer`, `--extent`, `--shared` and `--reverse`.

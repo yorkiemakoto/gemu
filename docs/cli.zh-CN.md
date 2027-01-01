@@ -2,12 +2,13 @@
 
 [文档索引](README.zh-CN.md) · [English](cli.md) · [库接口](api.zh-CN.md) · [排错](debugging.zh-CN.md)
 
-按[快速开始](../README.zh-CN.md#快速开始)完成 Release 构建，在仓库根目录运行。命令行工具读取编译好的指令或捕获记录。若手头是 `.cu` 源码，请先[用 kudacc 编译](v3d-p1.zh-CN.md#样本与复现)。
+按[快速开始](../README.zh-CN.md#快速开始)完成 Release 构建，在仓库根目录运行。命令行工具读取编译好的指令或捕获记录。请先编译 `.cu` 源码。示例使用 [kudacc 生成 V3D 镜像](v3d-p1.zh-CN.md#样本与复现)，[使用 Clang 生成 PTX 和 AMDGPU 程序](compute.zh-CN.md#复验)。
 
 ## 根据输入选择命令
 
 | 输入 | `gemu` 后的命令 | 成功的含义 |
 | --- | --- | --- |
+| [多架构计算程序](compute.zh-CN.md) | `run FILE --backend NAME`，除 V1 外加 `--entry NAME` | 完成一次派发。加 `--check MODE` 逐位检查输出和保护区 |
 | [V1 文本](isa.zh-CN.md) | `run FILE` | 输出符合文件头指定的 CPU 校验公式 |
 | [原始 QPU 指令](v3d-p1.zh-CN.md#原始指令流) | `v3d run FILE`，文本加 `--hex` | 程序执行完毕，需自行核对映射区内容 |
 | [KFAT 或 KVD7](v3d-p1.zh-CN.md#手工绑定镜像) | `v3d run FILE --entry NAME` | 程序执行完毕，使用 `--check MODE` 时还须通过 CPU 校验 |
@@ -16,6 +17,8 @@
 
 ```sh
 ./build-release/gemu --help
+./build-release/gemu backends --json
+./build-release/gemu run --help
 ./build-release/gemu v3d --help
 ./build-release/gemu v3d disasm examples/v3d/lanes.bin
 ./build-release/gemu v3d run examples/v3d/lanes.bin --uniform 0x1000 --buffer 0x1000:16
@@ -29,6 +32,8 @@ OK V3D 7.1 passes=1 groups=1 waves=1 steps=11
 ```
 
 ## 配置派发形状
+
+显式指定 `--backend` 时请看[自动校验与手工派发](compute.zh-CN.md#自动校验与手工派发)。下列选项适用于原有的 V1 和 V3D 命令。
 
 - **V1** 的 `--size` 接受 1 至 4,194,304 的十进制数。**镜像执行**接受 1 至 1,048,576。两者默认均为 1,003。两种 `run` 命令的 `--max-steps` 都限制所有轮次的总步数，默认为 10,000,000。
 - **带校验的镜像**使用 `--check`，按[已知参数布局](v3d-p1.zh-CN.md#输入与命令)生成输入、参数、缓冲区、派发形状和参考值。`--size` 指定输入个数或行数。此时不能传 `--arg`、`--buffer`、`--extent`、`--shared` 或 `--reverse`。

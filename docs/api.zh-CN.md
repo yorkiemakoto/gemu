@@ -6,6 +6,7 @@
 
 | 需求 | 接口 | 最小示例 |
 | --- | --- | --- |
+| 在运行时选择计算架构 | [C++20 派发接口](compute.zh-CN.md#库接口约定) · [backend.hpp](../include/gemu/backend.hpp) | [crosscheck.cpp](../examples/compute/crosscheck.cpp) |
 | 执行 V1 程序 | [C11 上下文](#gpuemu-v1-c-abi) | [c_smoke.c](../tests/c_smoke.c) |
 | 直接运行 QPU 内核 | [C++20 程序与缓冲区](#v3d-71-c20-api) | [pair_add.cpp](../examples/v3d/pair_add.cpp) |
 | 提交 CSD 作业或回放捕获 | [C11 队列和 C++20 捕获读取器](#v3d-设备与捕获) | [device.c](../tests/device.c) · [trace.cpp](../tests/trace.cpp) |
@@ -38,7 +39,7 @@ c++ -std=c++20 -Iinclude examples/v3d/pair_add.cpp build-release/libgemu.a -o bu
 | C++20 | `<gemu/v3d.hpp>`、`gemu::v3d` | `<gpuemu/v3d.hpp>`、`gpuemu::v3d` |
 | CMake 选项 | `GEMU_SANITIZE`、`GEMU_EWOKOS_IMAGE`、`GEMU_EWOKOS_LEGACY_IMAGE` | 同后缀的 `GPUEMU_` 前缀选项 |
 
-只需链接一份静态库。两份库都导出新旧 C 函数，沿用相同的类型、上下文和线程局部错误状态。新 C++ 命名空间是原命名空间的别名。两个命令的帮助和错误信息均使用 `gemu`。V1 程序文件头和设备名仍为 `GPUEMU-V1`。两种选项同时存在时，CMake 优先使用 `GEMU_*`，包括缓存中的值。
+只需链接一份静态库。两份库都导出新旧 C 函数，沿用相同的类型、上下文和线程局部错误状态。`gemu::v3d` 是原 V3D 命名空间的别名。`gemu::compute` 是独立的 C++20 接口，不改变原有 C ABI。两个命令的帮助和错误信息均使用 `gemu`。V1 程序文件头和设备名仍为 `GPUEMU-V1`。两种选项同时存在时，CMake 优先使用 `GEMU_*`，包括缓存中的值。
 
 ## GPUEMU-V1 C ABI
 

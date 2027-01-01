@@ -12,10 +12,12 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | 构建 | 仓库样本 | 含两版镜像 | 两版镜像、KUDA 和 waves |
 | --- | ---: | ---: | ---: |
-| Release | 128/128 | 167/167 | 173/173 |
-| Debug + ASan/UBSan | 128/128 | 167/167 | 173/173 |
+| Release | 134/134 | 173/173 | 179/179 |
+| Debug + ASan/UBSan | 134/134 | 173/173 | 179/179 |
 
 [CTest](../tests/CMakeLists.txt) 默认构建含七项 [P3 测试](v3d-p3.zh-CN.md)和七项[时序测试](v3d-p4.zh-CN.md)。两版可选镜像分别增加 26 和 13 项。计数含 Python 3.8+ 测试。表中仅统计主机测试。另见 [Pi 5 加法对拍](v3d-p2.zh-CN.md)与[工作组实测、样本摘要及重建](v3d-p23.zh-CN.md)。尚未复验 Linux，步数无法预测 GPU 性能。
+
+另用 Clang 编译[四份原始 EwokOS KUDA 源码](compute.zh-CN.md#验证-ewokos-kuda-源码)。PTX、gfx900 和 gfx1030 分别通过 27 次派发，逐位核对 12,142 个输出。该检查直接运行编译产物，不经过 KUDA 运行时，单独计数。
 
 [KUDA 构建与板测](v3d-p24.zh-CN.md)需要独立导出的 KUDA 源码及新编译的 `waves.v3d`。新增的五项 `kuda.*` 测试涵盖设备选择、禁止回退、原版图应用、错误恢复及逐次派发对拍。下方 CLI 覆盖数单独统计。
 
@@ -34,7 +36,7 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 ## 复现
 
-最右一列使用 [KUDA 批量验证配置](v3d-p25.zh-CN.md#用本地镜像复现)。若测试数量偏少，检查配置时是否缺少 Python 或可选输入。未检测到 Python 时，默认构建注册 121 项。可先列出测试再比较。
+最右一列使用 [KUDA 批量验证配置](v3d-p25.zh-CN.md#用本地镜像复现)。若测试数量偏少，检查配置时是否缺少 Python 或可选输入。未检测到 Python 时，默认构建注册 126 项。可先列出测试再比较。
 
 ```sh
 ctest --test-dir build-release -N
@@ -80,6 +82,7 @@ ctest --test-dir build-extra-san --output-on-failure
 | [`abi.mmio`](../examples/p3/lanes.c) · [`v3d.mmio.*`](../tests/mmio.cpp) | 外部页表、非连续跨页 DMA、相同配置再提交、复位、故障、独立 IRQ 事件，以及与 Pi 和 CPU 逐位比对 1,003 项和 21 个保护字 |
 | [`v3d.profile`](../tests/profile.py) · [`cli.batch_policy` 和 `kuda.batch`](../tests/batch.py) | 手算、独立复用栈、跟踪一致性、掩码和原子计数、限定输出区的容差、旧值排列、过期记录及首差异的最后写入者 |
 | [`abi.device`](../tests/device.c) · [`v3d.trace_format`](../tests/trace.cpp) · [`cli.pi_reference`](../examples/p2/verify.py) | BO 生命周期、Fence、权限、格式与重定位错误、独立参考与差异定位 |
+| [`compute.*`](../tests/compute.cpp) · [`cli.compute`](../tests/compute.py) | 六项主机测试涵盖目标选择、指令执行、错误与成本统计。[同源对照](compute.zh-CN.md)覆盖四个目标，每个目标 97 次派发，逐位比较 18,622 个输出，每次检查 21 个保护字。没有 NVIDIA 或 AMD 真机数据 |
 | [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | 新旧 C 接口共用上下文、C++ 类型兼容、两套命令的输出与错误一致 |
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C 链接、借用存储、区间边界、溢出、掩码、控制流、出错进度和重复执行 |
 | [`cli.*`](../tests/CMakeLists.txt) | 16 和 256 附近的长度、默认校验和、改名及篡改指令、错误输入、预算和两级帮助 |
@@ -93,6 +96,8 @@ ctest --test-dir build-extra-san --output-on-failure
 - `silu`、`silu_mul`、`sigmoid_mul`、`gelu` 和 `gelu_mul` 五种激活函数以 double 计算再转 FP32，绝对误差上限为 `1e-5`。在各 4097 个元素的测试中，实测最大绝对误差为 `1.90735e-6`。
 
 ## 样本标识
+
+随附的三份 PTX 和六份 AMDGPU ELF 均有 [SHA-256 摘要](../examples/compute/SHA256SUMS)。可用[固定版本的 LLVM 工具链复验](compute.zh-CN.md#复验)。
 
 | 输入 | SHA-256 |
 | --- | --- |

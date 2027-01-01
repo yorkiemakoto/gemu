@@ -2,12 +2,13 @@
 
 [English](README.md) · [快速开始](../README.zh-CN.md#快速开始) · [命令行](cli.zh-CN.md) · [库接口](api.zh-CN.md) · [验证记录](validation.zh-CN.md)
 
-先运行[随附的归约内核](../README.zh-CN.md)检查构建。所有命令都从仓库根目录执行。除非指南另行配置，示例均使用 `build-release`。
+先运行[随附的向量加法内核](../README.zh-CN.md)检查构建。所有命令都从仓库根目录执行。除非指南另行配置，示例均使用 `build-release`。
 
 ## 运行与调试内核
 
 | 任务 | 指南 |
 | --- | --- |
+| 对照 V3D、NVIDIA PTX、AMD GCN 和 RDNA 2 | [同一份源码，四个目标](compute.zh-CN.md) · [指令覆盖范围](compute.zh-CN.md#指令覆盖范围) |
 | 运行镜像或原始 QPU 指令 | [输入与参数](v3d-p1.zh-CN.md#输入与命令) · [指令支持范围](v3d-p1.zh-CN.md#执行范围) · [镜像布局](v3d.zh-CN.md) |
 | 编写整数小程序 | [GPUEMU-V1 文件格式与操作码](isa.zh-CN.md) |
 | 理解一次派发 | [执行流程](architecture.zh-CN.md) · [工作组、屏障、原子操作与三维网格](v3d-p23.zh-CN.md) |
@@ -18,6 +19,7 @@
 
 | 问题 | 工具或记录 | 结论范围 |
 | --- | --- | --- |
+| 按给定假设估算 PTX 或 AMDGPU 的成本 | [串行成本模型](compute.zh-CN.md#串行成本估算) | 记录步数、分支和访存指令，按自定义权重估算 |
 | 输出逐字一致吗？ | [树莓派捕获](v3d-p2.zh-CN.md) · [KUDA 批量差分](v3d-p25.zh-CN.md#比对范围) | 核对读回数据与保护字，单独检查原子返回值的合法排列 |
 | 哪些地址被重复访问？ | [`--profile` 与 `--events`](v3d-p25.zh-CN.md#无需-sdk-的统计示例) | 特定调度下的逻辑指令、通道活动与访存复用 |
 | 缓存参数如何影响开销？ | [`--timing`](v3d-p4.zh-CN.md) | 未经校准的模拟周期、流量和停顿 |
@@ -37,6 +39,8 @@
 [主机测试与样本摘要](validation.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md) · [AI 贡献指南](../AGENTS.zh-CN.md)
 
 ## 源码导航
+
+[统一 C++20 接口](../include/gemu/backend.hpp)连接[命令行](../cli/compute.cpp)与[派发层](../src/compute/backend.cpp)。可分别阅读 [PTX 解释器](../src/compute/ptx.cpp)，以及 AMDGPU 的 [ELF 加载器](../src/compute/amd_image.cpp)、[解码器](../src/compute/amd_decode.cpp)和[波执行器](../src/compute/amd.cpp)。[同源对照示例](../examples/compute/crosscheck.cpp)运行一份源码的四种编译产物。
 
 | 层次 | GPUEMU-V1 | V3D 7.1 |
 | --- | --- | --- |

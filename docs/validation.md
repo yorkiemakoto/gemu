@@ -12,10 +12,12 @@ macOS arm64 · Apple Clang 21.0.0 · CMake 4.5.1 · Ninja 1.13.2
 
 | Build | Included inputs | With both EwokOS images | Both images + KUDA + waves |
 | --- | ---: | ---: | ---: |
-| Release | 128/128 | 167/167 | 173/173 |
-| Debug + ASan/UBSan | 128/128 | 167/167 | 173/173 |
+| Release | 134/134 | 173/173 | 179/179 |
+| Debug + ASan/UBSan | 134/134 | 173/173 | 179/179 |
 
 [CTest](../tests/CMakeLists.txt) includes seven [P3 checks](v3d-p3.md) and seven [timing checks](v3d-p4.md) in the default build. The optional images add 26 and 13 tests respectively. Counts include Python 3.8+ tests. The table counts host tests. See the separate [Pi 5 addition record](v3d-p2.md) and [workgroup measurements, digests and rebuild](v3d-p23.md). Linux remains unverified. Step counts do not predict GPU performance.
+
+A separate [check of four EwokOS KUDA sources](compute.md#check-ewokos-kuda-sources) passed on PTX, gfx900 and gfx1030. Each target ran 27 dispatches and matched 12,142 outputs bitwise. This check runs Clang output directly and counts separately from KUDA runtime tests.
 
 The [KUDA build and board procedure](v3d-p24.md) uses staged KUDA sources and a fresh `waves.v3d`. Five `kuda.*` tests cover device selection, disabled fallback, the original graph application, recovery and per-dispatch comparisons. CLI kernel counts below are separate.
 
@@ -34,7 +36,7 @@ The lock trace explains one instrumented run only. The four original failures re
 
 ## Reproduce
 
-Use the [KUDA batch setup](v3d-p25.md#reproduce-with-local-images) for the rightmost column. A smaller count can mean Python or optional inputs were unavailable at configure time. Inspect the registered tests before comparing counts. Without Python the default build registers 121 tests.
+Use the [KUDA batch setup](v3d-p25.md#reproduce-with-local-images) for the rightmost column. A smaller count can mean Python or optional inputs were unavailable at configure time. Inspect the registered tests before comparing counts. Without Python the default build registers 126 tests.
 
 ```sh
 ctest --test-dir build-release -N
@@ -80,6 +82,7 @@ ctest --test-dir build-extra-san --output-on-failure
 | [`abi.mmio`](../examples/p3/lanes.c) · [`v3d.mmio.*`](../tests/mmio.cpp) | External page tables, noncontiguous DMA, identical resubmissions, reset, faults, independent IRQ events, 1,003 results and 21 guards against Pi and CPU |
 | [`v3d.profile`](../tests/profile.py) · [`cli.batch_policy` and `kuda.batch`](../tests/batch.py) | Hand counts, independent reuse stack, trace equivalence, masks, atomic accounting, guarded tolerances, ticket permutations, stale records and the last writer at the first difference |
 | [`abi.device`](../tests/device.c) · [`v3d.trace_format`](../tests/trace.cpp) · [`cli.pi_reference`](../examples/p2/verify.py) | BO lifetime, fences, permissions, format and relocation failures, reference and mismatch diagnostics |
+| [`compute.*`](../tests/compute.cpp) · [`cli.compute`](../tests/compute.py) | Six host tests cover target selection, instructions, faults and costs. The [same-source check](compute.md) compares 18,622 outputs bitwise over 97 dispatches per target and verifies 21 guards per dispatch on four targets. No NVIDIA or AMD hardware measurements |
 | [`abi.compat`](../tests/api_compat.cpp) · [`cli.compat`](../tests/check_compat.cmake) | Shared C contexts, compatible C++ types, identical output and errors for both CLI names |
 | [`abi.c11`](../tests/c_smoke.c) · [`unit.*`](../tests/unit.cpp) | C linkage, borrowed memory, region bounds, overflow, masks, control flow, partial progress and repeatability |
 | [`cli.*`](../tests/CMakeLists.txt) | V1 sizes around 16 and 256, default checksums, renamed code, changed opcode, malformed inputs, budgets and both help screens |
@@ -93,6 +96,8 @@ ctest --test-dir build-extra-san --output-on-failure
 - `silu`, `silu_mul`, `sigmoid_mul`, `gelu` and `gelu_mul` use double precision for the reference, convert it to FP32 and apply an absolute tolerance of `1e-5`. Across the 4,097-element runs the largest observed absolute error was `1.90735e-6`.
 
 ## Fixture identity
+
+The three PTX files and six AMDGPU ELF objects have [SHA-256 digests](../examples/compute/SHA256SUMS). [Recreate them with the pinned LLVM toolchain](compute.md#reproduce).
 
 | Input | SHA-256 |
 | --- | --- |

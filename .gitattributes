@@ -24,3 +24,8 @@ examples/p42/**/*.py text eol=lf
 examples/p42/**/*.sh text eol=lf
 examples/p42/**/*.diff text eol=lf
 examples/p42/**/*.md text eol=lf
+
+# Compiler-produced compute fixtures. Preserve exact bytes for verification.
+examples/compute/*.elf binary -eol
+examples/compute/*.ptx text eol=lf
+examples/compute/SHA256SUMS text eol=lf

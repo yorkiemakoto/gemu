@@ -7,7 +7,7 @@
 Check `git status --short --branch` and inspect staged and unstaged changes before editing. Preserve unrelated work. Reproduce the behavior with the smallest relevant program.
 
 - `include/gemu/` exposes the public API. `include/gpuemu/` retains the original types. `cli/` owns argument parsing, input generation and CPU checks.
-- `src/` holds GPUEMU-V1, the C boundary and checked memory. `src/v3d/` handles images, decoding, execution, queue, replay, profiling, MMIO, MMU and timing. Keep the two decoders separate.
+- `src/` holds GPUEMU-V1, the C boundary and checked memory. `src/v3d/` handles images, decoding, execution, queue, replay, profiling, MMIO, MMU and timing. `src/compute/` implements common dispatch and the PTX and AMDGPU interpreters. Keep each ISA decoder separate.
 - `ports/kuda/` adapts the host runtime. `ports/qemu/` contains the optional device, guest patches and verifiers. `examples/` provides inputs and reference tools. [CTest](tests/CMakeLists.txt) registers the core tests.
 
 ## Build and select tests
@@ -20,11 +20,12 @@ cmake --build build-release
 ctest --test-dir build-release -R '^(abi|unit)\.' --output-on-failure
 ```
 
-For focused checks, replace the `-R` expression above. Confirm CTest actually selected tests. Add a regression and a boundary or failure case for behavior changes. Exercise 15, 16 and 17 inputs for lane changes.
+For focused checks, replace the `-R` expression above. Confirm CTest actually selected tests. Add a regression and a boundary or failure case for behavior changes. For lane changes, test N−1, N and N+1 inputs at each affected width N (16, 32 or 64).
 
 | Area | Start with `-R` |
 | --- | --- |
 | ABI, V1 or CLI | `'^(abi\.|unit\.|cli\.)'` |
+| PTX, AMDGPU or common dispatch | `'^(compute\.|cli\.compute$)'` |
 | QPU, images, barriers | `'^v3d\.|^cli\.(error\.v3d|barriers|atomic|grid|waves_reference)'` |
 | Queue, traces and profiles | `'device|trace|replay|diff|reference|profile|batch'` |
 | MMU, DMA, IRQ or timing | `'mmio|timing|packets'` |

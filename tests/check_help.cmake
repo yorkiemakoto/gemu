@@ -11,7 +11,7 @@ function(check_help)
         list(APPEND required "--entry" "--check" "--arg" "--buffer" "--uniform"
              "--single" "--hex" "--trace" "--groups" "--local" "--extent" "--shared" "--reverse")
     else()
-        list(APPEND required "gemu run" "gemu v3d --help" "gemu replay" "gemu diff" "--dump" "--trace" "--reverse")
+        list(APPEND required "gemu run" "gemu backends" "--backend" "gemu run --help" "gemu v3d --help" "gemu replay" "gemu diff" "--dump" "--trace" "--reverse")
     endif()
     foreach(term IN LISTS required)
         if(NOT out MATCHES "${term}")

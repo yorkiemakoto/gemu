@@ -2,12 +2,13 @@
 
 [简体中文](README.zh-CN.md) · [Quickstart](../README.md#quickstart) · [CLI](cli.md) · [Library API](api.md) · [Validation](validation.md)
 
-Start with the [bundled reduction](../README.md) to check your build. Run commands from the repository root. Examples use `build-release` unless a guide configures its own directory.
+Start with the [bundled vector addition](../README.md) to check your build. Run commands from the repository root. Examples use `build-release` unless a guide configures its own directory.
 
 ## Run and debug a kernel
 
 | I want to… | Guide |
 | --- | --- |
+| Compare V3D, NVIDIA PTX, AMD GCN and RDNA 2 | [One source, four targets](compute.md) · [Instruction coverage](compute.md#instruction-coverage) |
 | Run an image or raw QPU words | [Inputs and arguments](v3d-p1.md#inputs-and-commands) · [Instruction coverage](v3d-p1.md#support-matrix) · [Image layout](v3d.md) |
 | Write a small integer program | [GPUEMU-V1 file format and opcodes](isa.md) |
 | Follow one dispatch | [Execution model](architecture.md) · [Workgroups, barriers, atomics and 3D grids](v3d-p23.md) |
@@ -19,6 +20,7 @@ Start with the [bundled reduction](../README.md) to check your build. Run comman
 | Question | What to use | What it establishes |
 | --- | --- | --- |
 | Did every word match? | [Pi capture](v3d-p2.md) · [KUDA batch comparison](v3d-p25.md#what-is-compared) | Compare readbacks and guards. Check allowed atomic permutations separately |
+| What does a PTX or AMDGPU run cost under fixed assumptions? | [Serial cost model](compute.md#estimate-serial-costs) | Issued steps, branches and memory packets with configurable weights |
 | Which addresses repeat? | [`--profile` and `--events`](v3d-p25.md#profile-without-the-sdk) | Logical instructions, lane activity and memory reuse under a chosen schedule |
 | How does a cache setting change the result? | [`--timing`](v3d-p4.md) | Uncalibrated model cycles, traffic and stalls |
 | How long might a synchronous Pi 5 call take? | [`--timing-sync`](v3d-p41.md) | An optional estimate from Pi 5 measurements, with held-out errors |
@@ -37,6 +39,8 @@ Start with the [bundled reduction](../README.md) to check your build. Run comman
 [Host suites and fixture digests](validation.md) · [Contributing](../CONTRIBUTING.md) · [AI contributions](../AGENTS.md)
 
 ## Source map
+
+The [common C++20 interface](../include/gemu/backend.hpp) connects the [CLI](../cli/compute.cpp) to the [dispatch layer](../src/compute/backend.cpp). Inspect the [PTX interpreter](../src/compute/ptx.cpp) or the AMDGPU [ELF loader](../src/compute/amd_image.cpp), [decoder](../src/compute/amd_decode.cpp) and [wave interpreter](../src/compute/amd.cpp). The [cross-check](../examples/compute/crosscheck.cpp) runs four compilations of one source.
 
 | Layer | GPUEMU-V1 | V3D 7.1 |
 | --- | --- | --- |

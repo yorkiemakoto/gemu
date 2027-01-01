@@ -2,12 +2,15 @@
 
 [文档索引](README.zh-CN.md) · [English](architecture.md) · [库接口](api.zh-CN.md)
 
-两个后端都在 CPU 上逐组执行。一个**波（wave）**包含 16 条共享程序计数器（PC）的通道。一个波执行一个指令字计**一步（step）**，双发射也只计一步。CLI 的 `run` 每轮（pass）派发一次，逐轮累加统计，并把剩余步数预算传到下一轮。
+GEMU 在 CPU 上逐组执行内核。V1 和 V3D 每波有 16 条通道。PTX 每个线程束（warp）有 32 个线程，各有自己的程序计数器。AMDGPU 的 gfx900 每波有 64 条通道，gfx1030 有 32 条。每个波或线程束发射一条指令计**一步**。V3D 双发射指令字也只计一步。[串行成本模型](compute.zh-CN.md#串行成本估算)可为 PTX 和 AMDGPU 的执行事件设置不同权重。
+
+支持多轮执行的 V1 和 V3D 命令每轮派发一次，逐轮累加统计，并把剩余步数预算传到下一轮。
 
 ## 选择执行路径
 
 | 入口 | 提交与推进 | 内存与结果 |
 | --- | --- | --- |
+| [统一计算接口](compute.zh-CN.md) | `run FILE --backend NAME` → `gemu::compute::run` → 指定解释器 | 借用明确给出地址和权限的缓冲区。可选 CPU 校验 |
 | [V1 文本](isa.zh-CN.md) | `gemu_dispatch` → V1 解码 → 同步解释执行 | 主机上下文的三个槽位。命令行工具校验整数结果 |
 | [原始 QPU 或镜像](v3d-p1.zh-CN.md) | 原始指令或 `bind` → `Program` → `run` | 将借用的缓冲区映射到 32 位 GPU 地址。可选 CPU 校验 |
 | [捕获记录](v3d-p2.zh-CN.md) | 解析 → 换址 → `bind_cl` → 提交计算着色器派发（CSD）→ 等待 | 队列保留缓冲区对象（BO）。执行结束后 `diff` 比较可写区字节 |
@@ -15,9 +18,9 @@
 | [MMIO](v3d-p3.zh-CN.md) | 驱动写 CFG0 → 宿主按步数或虚拟时间推进设备 → IRQ | 通过 GPU 页表和 DMA 回调访问客体 RAM。可用 [QEMU](../ports/qemu/README.zh-CN.md) 提供虚拟机 |
 | [树莓派 5 真机](v3d-p2.zh-CN.md#在获授权的-ewokos-pi-5-上捕获) | 客户端 → EwokOS G2D 服务 → 板端驱动 → GPU | 客户端记录请求与读回数据。回放时在主机重建派发 |
 
-四条 V3D 主机路径共用 [QPU 调度器](../src/v3d/execute.cpp)。只有真机路径使用物理 GPU。各入口能观测的数据不同，G2D 捕获中没有硬件 PC 或 IRQ 时间戳。
+V3D 的各条主机路径共用 [QPU 调度器](../src/v3d/execute.cpp)。只有真机路径使用物理 GPU。各入口能观测的数据不同，G2D 捕获中没有硬件 PC 或 IRQ 时间戳。
 
-两种 ISA 的指令字都是 64 位，编码各自独立，共用带范围检查的内存实现和 C 接口错误处理。CLI 显式选择后端，负责生成输入、多轮派发和独立校验。
+V1 和 V3D 的指令字都是 64 位，编码各自独立，共用带范围检查的内存实现和 C 接口错误处理。[派发层](../src/compute/backend.cpp)复用这两个解释器。PTX 文本与 AMDGPU ELF 目标文件各有独立的加载器和执行状态。CLI 负责生成输入和独立校验。
 
 ## GPUEMU-V1
 
