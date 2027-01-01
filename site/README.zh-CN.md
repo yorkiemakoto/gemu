@@ -23,10 +23,10 @@
 
 ## 构建与验证
 
-在仓库根目录操作。需要 Python 3、Node.js 22+、CMake 3.20+、Ninja、原生 C11/C++20 编译器和已激活的 Emscripten 7.0.5 SDK。[发布流程](../.github/workflows/pages.yml) 固定了 SDK 安装器版本。请选择未使用的官网构建目录。
+在仓库根目录操作。需要 Python 3、Node.js 22+、CMake 3.20+、Ninja、支持 C11/C++20 的 Clang 编译器和已激活的 Emscripten 7.0.5 SDK。[发布流程](../.github/workflows/pages.yml) 固定了 SDK 安装器版本。请选择未使用的官网构建目录。
 
 ```sh
-cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+CC=clang CXX=clang++ cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build-native --parallel 4
 python3 -B site/build.py build-pages
 node site/check.mjs build-pages/public build-native/gemu

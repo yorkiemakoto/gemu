@@ -35,7 +35,11 @@ jobs:
           ref: edd18ad591c79d6dd4ab74a718caca49d21d8fa2
           path: .emsdk
           persist-credentials: false
-      - name: Build native CLI
+      - name: Build native CLI with Clang
+        # Use LLVM for the host and WebAssembly sides of the comparison.
+        env:
+          CC: clang
+          CXX: clang++
         run: |
           if ! command -v ninja; then
             sudo apt-get update

@@ -26,7 +26,8 @@ for (const backend of Object.keys(targets)) {
       if (native) {
         const ref = spawnSync(native, [...argumentsFor(job), '--trace', '--json'],
           {encoding: 'utf8', maxBuffer: 2 ** 21});
-        assert.equal(ref.status, 0, ref.error?.message || ref.stderr.slice(-200));
+        assert.equal(ref.status, 0,
+          JSON.stringify(job) + ': ' + (ref.error?.message || ref.stderr.slice(-200)));
         assert.deepEqual(stats, JSON.parse(ref.stdout));
         assert.ok(trace === ref.stderr, `Trace mismatch for ${JSON.stringify(job)}`);
       }

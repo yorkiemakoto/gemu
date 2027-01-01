@@ -23,10 +23,10 @@ Select a cell by touch, mouse or arrow key. **View trace** shows its wave and hi
 
 ## Build and test
 
-From the repository root, use Python 3, Node.js 22+, CMake 3.20+, Ninja, native C11/C++20 compilers and an activated Emscripten 7.0.5 SDK. The [Pages workflow](../.github/workflows/pages.yml) pins the SDK installer. Choose a fresh output directory for the website.
+From the repository root, use Python 3, Node.js 22+, CMake 3.20+, Ninja, Clang with C11/C++20 support and an activated Emscripten 7.0.5 SDK. The [Pages workflow](../.github/workflows/pages.yml) pins the SDK installer. Choose a fresh output directory for the website.
 
 ```sh
-cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+CC=clang CXX=clang++ cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build-native --parallel 4
 python3 -B site/build.py build-pages
 node site/check.mjs build-pages/public build-native/gemu
